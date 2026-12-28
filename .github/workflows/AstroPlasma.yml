@@ -3,8 +3,12 @@ name: AstroPlasma Unit tests
 on:
   workflow_dispatch:
   pull_request:
+    # A change to the pre-commit configuration alone cannot affect the tests;
+    # pre-commit.ci still checks it.
+    paths-ignore: [.pre-commit-config.yaml]
   push:
     branches: [main]
+    paths-ignore: [.pre-commit-config.yaml]
 
 jobs:
   python-env:
