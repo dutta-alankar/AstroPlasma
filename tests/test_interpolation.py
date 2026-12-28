@@ -4,6 +4,8 @@ Compare the interpolation with an independent one (SciPy) of the raw table, and
 check the number densities for consistency.
 """
 
+import warnings
+
 import h5py
 import numpy as np
 import pytest
@@ -68,7 +70,9 @@ def test_redshift_between_entries_is_linear():
 def test_outside_table_takes_edge_value():
     kwargs = dict(nH=1e-3, redshift=0.0, element="OVI", mode="PIE")
     edge = Ionization.interpolate_ion_frac(temperature=Ionization.T_data[0], metallicity=Ionization.Z_data[0], **kwargs)
-    outside = Ionization.interpolate_ion_frac(temperature=1e3, metallicity=0.0, **kwargs)
+    with pytest.warns(RuntimeWarning, match="temperature between") as caught:
+        outside = Ionization.interpolate_ion_frac(temperature=1e3, metallicity=0.0, **kwargs)
+    assert any("metallicity between" in str(w.message) for w in caught)
     assert np.isclose(float(edge), float(outside))
 
 
@@ -88,3 +92,26 @@ def test_number_densities_are_consistent(metallicity):
     # Hydrogen does not scale with metallicity
     hydrogen = sum(float(Ionization.interpolate_num_dens(element=element, **kwargs)) for element in ("HI", "HII"))
     assert np.isclose(hydrogen, 1e-3 * Xp(metallicity) / X_solar, rtol=2e-2)
+
+
+def test_no_warning_inside_table():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        for edge in (0, -1):
+            Ionization.interpolate_ion_frac(
+                nH=Ionization.nH_data[edge],
+                temperature=Ionization.T_data[edge],
+                metallicity=Ionization.Z_data[edge],
+                redshift=Ionization.red_data[edge],
+                element="OVI",
+                mode="PIE",
+            )
+
+
+@pytest.mark.parametrize("mode", ["PIE", "CIE"])
+def test_emission_at_lowest_densities(mode):
+    """Issue 39: below nH = 1.8e-6 the spectrum was ~12 orders of magnitude too bright."""
+    kwargs = dict(temperature=1e7, metallicity=0.2, redshift=0, mode=mode)
+    low, high = (to_numpy(EmissionSpectrum.interpolate_spectrum(nH=nH, **kwargs))[:, 1].sum() for nH in (1.1e-6, 2e-6))
+    # Emissivity scales as nH^2, up to the error of interpolating on a 0.25 dex grid
+    assert np.isclose(low / high, (1.1 / 2) ** 2, rtol=0.25)

@@ -8,6 +8,7 @@ Created on Tue Apr  4 21:30:23 2023
 from abc import ABC, abstractmethod
 from itertools import product
 import math
+import warnings
 from pathlib import Path
 from typing import Protocol, Callable, Optional, Union, Tuple, List, Set
 import h5py
@@ -346,6 +347,29 @@ class DataSift(ABC):
         nearest = _numpy.where(redshift - grid[upper - 1] <= grid[upper] - redshift, upper - 1, upper)
         return nearest, _numpy.abs(grid[nearest] - redshift) <= REDSHIFT_MATCH_TOL
 
+    def _warn_outside_table(self: "DataSift", argument_collection: List[np.ndarray]) -> None:
+        """
+        Warn about requests outside the tabulated range, which get the value at its edge.
+
+        Parameters
+        ----------
+        argument_collection : list
+            Requested density, temperature, metallicity and redshift (1D arrays).
+
+        """
+        names = ("nH", "temperature", "metallicity", "redshift")
+        for name, grid, values in zip(names, (self.nH_data, self.T_data, self.Z_data, self.red_data), argument_collection):
+            low, high = float(grid[0]), float(grid[-1])
+            slack = REDSHIFT_MATCH_TOL if name == "redshift" else 1.0e-6 * low  # rounding is not worth a warning
+            smallest, largest = float(values.min()), float(values.max())
+            if smallest < low - slack or largest > high + (slack if name == "redshift" else 1.0e-6 * high):
+                warnings.warn(
+                    f"{name} between {smallest:.4g} and {largest:.4g} requested, but the Cloudy table only covers "
+                    f"{low:.4g} to {high:.4g}. The value at the edge of the table is used outside this range.",
+                    RuntimeWarning,
+                    stacklevel=4,
+                )
+
     def _transform_edges(self: "DataSift", i: int, j: int, k: int, m: int) -> Tuple[int, int, int, int]:
         # Detect the edge cases
         if i == self.nH_data.shape[0]:
@@ -510,7 +534,7 @@ class DataSift(ABC):
         coordinate is log10 for quantities whose tabulated range exceeds 1 dex.
         A redshift within REDSHIFT_MATCH_TOL of a tabulated one is not
         interpolated: only the entries at that redshift are used.  Requests
-        outside the table take the value at its edge.
+        outside the table take the value at its edge, with a warning.
 
         Parameters
         ----------
@@ -676,6 +700,8 @@ class DataSift(ABC):
         T_v = _expand(argument_collection[1], _array_argument[1], _dummy_array[1])
         Z_v = _expand(argument_collection[2], _array_argument[2], _dummy_array[2])
         red_v = _expand(argument_collection[3], _array_argument[3], _dummy_array[3])
+
+        self._warn_outside_table(argument_collection)
 
         # ── Position of every cell between its two neighbouring grid values ────
         def _locate(grid_cpu, values, scale):
