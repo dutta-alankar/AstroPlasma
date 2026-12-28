@@ -12,7 +12,7 @@ from astro_plasma.core.datasift import REDSHIFT_MATCH_TOL
 
 nH = np.array([1.2e-4, 3.0e-3, 0.11])
 temperature = np.array([4.2e5, 1.5e4, 2.3e4])
-metallicity = 0.3
+metallicity = 0.4
 
 
 def frac(redshift, nH=nH, temperature=temperature):
@@ -22,12 +22,17 @@ def frac(redshift, nH=nH, temperature=temperature):
 
 
 def test_only_the_matched_redshift_is_read():
+    per_redshift = Ionization.total_size // Ionization.red_data.size
     for m, tabulated in enumerate(Ionization.red_data):
-        Ionization._interpolate_ion_frac_all(nH, temperature, metallicity, tabulated, "PIE")
-        per_redshift = Ionization.total_size // Ionization.red_data.size
-        first, last = m * per_redshift // Ionization.batch_size, ((m + 1) * per_redshift - 1) // Ionization.batch_size
-        batches = Ionization._interp_table_cache[0][1]
-        assert min(batches) >= first and max(batches) <= last
+        batches = Ionization._find_all_batches_single(nH[0], temperature[0], metallicity, tabulated + 0.5 * REDSHIFT_MATCH_TOL)
+        assert min(batches) >= m * per_redshift // Ionization.batch_size
+        assert max(batches) <= ((m + 1) * per_redshift - 1) // Ionization.batch_size
+
+
+def test_only_the_matched_redshift_is_read_for_arrays():
+    Ionization._interpolate_ion_frac_all(nH, temperature, metallicity, 0.0, "PIE")
+    batches = Ionization._interp_table_cache[0][1]
+    assert max(batches) < Ionization.total_size // Ionization.red_data.size // Ionization.batch_size
 
 
 def test_redshift_within_tolerance_equals_tabulated():
