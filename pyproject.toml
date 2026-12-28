@@ -1,6 +1,6 @@
 [project]
 name = "astro-plasma"
-version = "1.0.1"
+version = "1.1.0"
 description = "A Cloudy database with functions to quickly interpolate physical state of astrophysical plasma without detailed Plasma modelling."
 authors = [
     {name = "Alankar Dutta", email = "dutta.alankar@gmail.com"},
