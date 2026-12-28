@@ -343,8 +343,9 @@ class DataSift(ABC):
 
         """
         grid = _numpy.asarray(self.red_data, dtype=float)
-        upper = _numpy.clip(_numpy.searchsorted(grid, redshift), 1, grid.shape[0] - 1)
-        nearest = _numpy.where(redshift - grid[upper - 1] <= grid[upper] - redshift, upper - 1, upper)
+        upper = _numpy.clip(_numpy.searchsorted(grid, redshift), 0, grid.shape[0] - 1)
+        lower = _numpy.maximum(upper - 1, 0)
+        nearest = _numpy.where(redshift - grid[lower] <= grid[upper] - redshift, lower, upper)
         return nearest, _numpy.abs(grid[nearest] - redshift) <= REDSHIFT_MATCH_TOL
 
     def _warn_outside_table(self: "DataSift", argument_collection: List[np.ndarray]) -> None:
@@ -711,15 +712,20 @@ class DataSift(ABC):
 
         # ── Position of every cell between its two neighbouring grid values ────
         def _locate(grid_cpu, values, scale):
-            # Lower grid index and fractional distance from it to the next one.
-            # Clipping gives requests outside the table the value at its edge.
+            # The two neighbouring grid indices and the fractional distance from
+            # the lower one. Clipping gives requests outside the table the value
+            # at its edge.
+            if len(grid_cpu) == 1:
+                # Nothing to interpolate: both neighbours are the only entry
+                only = np.zeros(values.shape, dtype=np.int64)
+                return (only, only), np.zeros(values.shape)
             grid_cpu = _numpy.asarray(grid_cpu, dtype=_numpy.float64)
             grid = np.asarray(grid_cpu)
             values = np.clip(values, float(grid_cpu[0]), float(grid_cpu[-1]))
             lower = np.clip(np.searchsorted(grid, values, side="right") - 1, 0, grid_cpu.shape[0] - 2).astype(np.int64)
             if scale is not None:
                 grid, values = scale(grid), scale(values)
-            return lower, (values - grid[lower]) / (grid[lower + 1] - grid[lower])
+            return (lower, lower + 1), (values - grid[lower]) / (grid[lower + 1] - grid[lower])
 
         def _scale(grid_cpu):
             if scaling_func is not None:
@@ -750,12 +756,12 @@ class DataSift(ABC):
         # Without any redshift to interpolate the 8 corners at that redshift suffice
         for di, dj, dk, dm in product(range(2), range(2), range(2), range(1 if bool(_matched.all()) else 2)):
             # For a matched cell both redshift corners are the matched entry
-            mc = np.where(m_matched, m_nearest, m_f + dm)
+            mc = np.where(m_matched, m_nearest, m_f[dm])
             # Flat table index for each cell's corner → remap to compact table
-            flat_idx = mc * stride_red + (k_f + dk) * stride_Z + (j_f + dj) * stride_T + (i_f + di)  # (N_cells,)
+            flat_idx = mc * stride_red + k_f[dk] * stride_Z + j_f[dj] * stride_T + i_f[di]  # (N_cells,)
             weight = (x_nH if di else 1.0 - x_nH) * (x_T if dj else 1.0 - x_T) * (x_Z if dk else 1.0 - x_Z) * (x_red if dm else 1.0 - x_red)
             if density_power != 0:
-                weight = weight * (nH_inside / nH_grid[i_f + di]) ** density_power
+                weight = weight * (nH_inside / nH_grid[i_f[di]]) ** density_power
             result += weight[:, None] * table[remap[flat_idx]]  # GPU gather → (N_cells, N_ions)
 
         # ── Return ────────────────────────────────────────────────────────────

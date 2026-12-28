@@ -6,6 +6,7 @@ misc/assets. Rerun it when the interpolation or the database changes.
 Usage: python example-scripts/readme_figures.py
 """
 
+import os
 from pathlib import Path
 
 import matplotlib
@@ -13,6 +14,9 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+
+# Matplotlib needs NumPy arrays; set before AstroPlasma is imported
+os.environ["RUN_ON_GPU"] = "0"
 
 from astro_plasma import EmissionSpectrum, Ionization
 

@@ -12,7 +12,9 @@ import pytest
 from scipy.interpolate import RegularGridInterpolator
 
 from astro_plasma import EmissionSpectrum, Ionization
+from astro_plasma.core.compat import np as xp
 from astro_plasma.core.constants import Xp, X_solar
+from astro_plasma.core.datasift import DataSift
 from astro_plasma.core.utils import should_check_or_download_data
 
 OVI, HI = (8 - 1) * (8 + 2) // 2 + 5, 0  # columns of the ionization table
@@ -103,6 +105,18 @@ def test_spectrum_against_scipy():
         assert np.isclose(spectrum[column, 1], expected[0], rtol=1e-6, atol=0.0)
 
 
+def test_spectra_of_several_cells():
+    """Arrays of cells, of any shape, give the spectrum of each cell."""
+    nH, temperature = np.array([[1.2e-4, 2e-4], [3e-4, 1.2e-4]]), np.array([[4.2e5, 3e5], [4.2e5, 5e5]])
+    kwargs = dict(metallicity=0.99, redshift=0.0, mode="CIE")
+    together = to_numpy(EmissionSpectrum.interpolate_spectrum(nH=nH, temperature=temperature, **kwargs))
+    row = to_numpy(EmissionSpectrum.interpolate_spectrum(nH=nH[0], temperature=temperature[0], **kwargs))
+    for cell in np.ndindex(nH.shape):
+        single = to_numpy(EmissionSpectrum.interpolate_spectrum(nH=float(nH[cell]), temperature=float(temperature[cell]), **kwargs))
+        assert np.allclose(together[cell], single, rtol=1e-10, atol=0.0)
+    assert np.allclose(row, together[0], rtol=1e-10, atol=0.0)
+
+
 @pytest.mark.parametrize("metallicity", [0.4, 1.0])
 def test_number_densities_are_consistent(metallicity):
     kwargs = dict(nH=1e-3, temperature=2e4, metallicity=metallicity, redshift=0.0, mode="PIE")
@@ -143,3 +157,51 @@ def test_emission_scales_with_density_squared():
     nH = np.logspace(-5, -4, 8)
     scaled = [to_numpy(EmissionSpectrum.interpolate_spectrum(nH=n, **kwargs))[:, 1].sum() / n**2 for n in nH]
     assert np.allclose(scaled, scaled[0], rtol=0.01, atol=0.0)
+
+
+class SmallTable(DataSift):
+    """A database in a single file, holding a function linear in the coordinates."""
+
+    AXES = {"nH": [1e-4, 1e-2], "temperature": [1e4, 1e6], "metallicity": [0.1, 2.0], "redshift": [0.0, 0.5]}
+
+    def __init__(self, path, single):
+        axes = {name: np.array(values[:1] if name in single else values) for name, values in self.AXES.items()}
+        shape = [axis.size for axis in axes.values()]
+        # Density varies fastest
+        z, Z, T, nH = np.meshgrid(*list(axes.values())[::-1], indexing="ij")
+        with h5py.File(path, "w") as data:
+            for name, axis in axes.items():
+                data[f"params/{name}"] = axis
+            data["header/batch_dim"] = data["header/total_size"] = shape
+            data["values"] = self.exact(nH, T, Z, z).reshape(-1, 1)
+        self.path = path
+        with h5py.File(path, "r") as data:
+            super().__init__(self, data)
+
+    @staticmethod
+    def exact(nH, T, Z, z):
+        return np.log10(nH) + 10 * np.log10(T) + 100 * np.log10(Z) + 1000 * z
+
+    def _check_and_download(self, **kwargs):
+        pass
+
+    def _get_file_path(self, batch_id):
+        assert batch_id == 0
+        return self.path
+
+    def __call__(self, *gas):
+        # As the public methods do: NumPy arrays become CuPy ones when RUN_ON_GPU=1
+        gas = [xp.asarray(values) if isinstance(values, np.ndarray) else values for values in gas]
+        self._determine_multiple(*gas, "PIE")
+        return to_numpy(self._interpolate(*gas, "PIE", "values", (1,))[0])[..., 0]
+
+
+@pytest.mark.parametrize("single", [(), ("nH",), ("temperature",), ("metallicity",), ("redshift",), tuple(SmallTable.AXES)])
+def test_axis_with_a_single_value(tmp_path, single):
+    """A custom database may hold only one value of a quantity, e.g. solar metallicity."""
+    table = SmallTable(tmp_path / "table.h5", single)
+    inside = {"nH": [1e-4, 3e-3], "temperature": [1e4, 2e5], "metallicity": [0.1, 0.7], "redshift": [0.0, 0.2]}
+    gas = [np.array([values[0]] * 2 if name in single else values) for name, values in inside.items()]
+    assert np.allclose(table(*gas), table.exact(*gas), rtol=1e-12, atol=0.0)
+    for cell in zip(*gas):
+        assert np.isclose(table(*map(float, cell)), table.exact(*cell), rtol=1e-12, atol=0.0)

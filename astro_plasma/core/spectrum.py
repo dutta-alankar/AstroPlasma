@@ -146,9 +146,8 @@ class EmissionSpectrum(DataSift):
             )
             spectrum = spectrum.flatten().reshape((*self._input_shape, spectrum.shape[-1]))
             self.spectrum = np.zeros((*spectrum.shape, 2), dtype=np.float64)
-            for i in range(spectrum.shape[0]):
-                self.spectrum[i, :, 0] = self._energy
-            self.spectrum[:, :, 1] = spectrum
+            self.spectrum[..., 0] = np.asarray(self._energy)
+            self.spectrum[..., 1] = spectrum
         else:
             self.spectrum[:, 1], _ = super()._interpolate(
                 nH,

@@ -198,6 +198,22 @@ def test_spectrum_cuda_matches_numpy(monkeypatch):
     assert np.allclose(spectrum_numpy, spectrum_expected, rtol=1.0e-06, atol=0.0), "CuPy spectrum deviates from expected reference spectrum"
 
 
+@cuda_available
+def test_spectra_of_numpy_vectors_match_scalar_calls(monkeypatch):
+    """Spectra of several cells at once match those of the single cells."""
+    import cupy as cp
+
+    gen_spectrum = _use_cuda_backend(monkeypatch).EmissionSpectrum.interpolate_spectrum
+    nH, temperature = np.array([1.2e-04, 2.0e-04]), np.array([4.2e05, 3.0e05])
+    kwargs = dict(metallicity=0.99, redshift=0.001, mode="CIE")
+
+    together = gen_spectrum(nH=nH, temperature=temperature, **kwargs)
+    assert isinstance(together, cp.ndarray), "Expected a cupy.ndarray result"
+    for i in range(nH.size):
+        single = gen_spectrum(nH=float(nH[i]), temperature=float(temperature[i]), **kwargs)
+        assert np.allclose(cp.asnumpy(together[i]), cp.asnumpy(single), rtol=1e-10, atol=0.0)
+
+
 def test_compat_falls_back_to_numpy_without_cuda(monkeypatch):
     """When RUN_ON_GPU=1 but no device/cupy is available, compat uses numpy."""
     import warnings
