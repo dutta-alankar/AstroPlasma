@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Tests for RUN_ON_CUDA=1 GPU-accelerated mode.
+Tests for RUN_ON_GPU=1 GPU-accelerated mode.
 
 These tests are automatically skipped when no CUDA-capable device is present
 or when CuPy is not installed.  On a machine with a supported GPU they verify
@@ -47,7 +47,7 @@ def _use_cuda_backend(monkeypatch):
     bound names, so the interpolation code keeps using NumPy.
 
     This helper:
-    1. Sets ``RUN_ON_CUDA=True`` in the environment and in ``utils``.
+    1. Sets ``RUN_ON_GPU=True`` in the environment and in ``utils``.
     2. Calls ``monkeypatch.setattr`` on every module-level ``np`` *before*
        reloading so that pytest's teardown writes the original (NumPy-backed)
        values back automatically after the test.
@@ -65,8 +65,8 @@ def _use_cuda_backend(monkeypatch):
     import astro_plasma.core.spectrum as spectrum_mod
 
     # Step 1: flip the runtime flag (monkeypatch restores env + attr after test)
-    monkeypatch.setenv("RUN_ON_CUDA", "1")
-    monkeypatch.setattr(utils_mod, "RUN_ON_CUDA", True)
+    monkeypatch.setenv("RUN_ON_GPU", "1")
+    monkeypatch.setattr(utils_mod, "RUN_ON_GPU", True)
 
     # Step 2: register restorers *before* reloading.
     # monkeypatch.setattr saves the current value as the "old" value it will
@@ -97,7 +97,7 @@ def _use_cuda_backend(monkeypatch):
 
 @cuda_available
 def test_compat_selects_cupy(monkeypatch):
-    """When RUN_ON_CUDA=1 and a device is present, compat.np must be cupy."""
+    """When RUN_ON_GPU=1 and a device is present, compat.np must be cupy."""
     _use_cuda_backend(monkeypatch)
     import astro_plasma.core.compat as compat_mod
 
@@ -176,15 +176,15 @@ def test_spectrum_cuda_matches_numpy(monkeypatch):
 
 
 def test_compat_falls_back_to_numpy_without_cuda(monkeypatch):
-    """When RUN_ON_CUDA=1 but no device/cupy is available, compat uses numpy."""
+    """When RUN_ON_GPU=1 but no device/cupy is available, compat uses numpy."""
     import warnings
     import sys
 
-    monkeypatch.setenv("RUN_ON_CUDA", "1")
+    monkeypatch.setenv("RUN_ON_GPU", "1")
     import astro_plasma.core.utils as utils_mod
     import astro_plasma.core.compat as compat_mod
 
-    monkeypatch.setattr(utils_mod, "RUN_ON_CUDA", True)
+    monkeypatch.setattr(utils_mod, "RUN_ON_GPU", True)
 
     # Simulate cupy being absent by hiding it from imports
     original_cupy = sys.modules.pop("cupy", None)
@@ -203,4 +203,4 @@ def test_compat_falls_back_to_numpy_without_cuda(monkeypatch):
     if module_name == "numpy":
         # A warning should have been emitted
         warning_messages = [str(w.message) for w in caught]
-        assert any("RUN_ON_CUDA" in m for m in warning_messages), "Expected a RuntimeWarning about RUN_ON_CUDA fallback"
+        assert any("RUN_ON_GPU" in m for m in warning_messages), "Expected a RuntimeWarning about RUN_ON_GPU fallback"

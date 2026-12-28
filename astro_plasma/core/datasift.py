@@ -239,7 +239,7 @@ class DataSift(ABC):
 
         _array_argument, _dummy_array = self._array_argument, self._dummy_array
         argument_collection = self.argument_collection
-        # Convert to plain NumPy once.  When RUN_ON_CUDA=1, argument_collection
+        # Convert to plain NumPy once.  When RUN_ON_GPU=1, argument_collection
         # contains CuPy arrays; indexing them element-by-element would cause one
         # device→host sync per cell.  A single _numpy.asarray bulk-copies each
         # vector to the host so the index search below stays on CPU.
@@ -414,7 +414,7 @@ class DataSift(ABC):
         redshift: Union[int, float],
     ) -> Tuple[List[int], List[int], List[int], List[int]]:
         # This function receives scalar values extracted element-by-element from
-        # the argument arrays.  When RUN_ON_CUDA=1 those scalars are CuPy 0-d
+        # the argument arrays.  When RUN_ON_GPU=1 those scalars are CuPy 0-d
         # arrays and self.*_data are plain NumPy arrays (by design in __init__).
         # CuPy refuses mixed-type comparisons (cupy_0d == numpy_array), so we
         # force everything to plain Python floats before the comparisons.
@@ -425,7 +425,7 @@ class DataSift(ABC):
         # positions in each data just around the requested value for any variable
         # NOTE: self.*_data are plain NumPy arrays and the scalars are Python
         # floats, so all comparisons/reductions here must use _numpy (plain
-        # NumPy) rather than np (which equals CuPy when RUN_ON_CUDA=1).
+        # NumPy) rather than np (which equals CuPy when RUN_ON_GPU=1).
         # CuPy's where/sum routines explicitly reject non-CuPy array inputs.
         i_vals, j_vals, k_vals, m_vals = None, None, None, None
         if int(_numpy.sum(nH == self.nH_data)) == 1:
@@ -687,7 +687,7 @@ class DataSift(ABC):
             if cut[1] is not None:
                 _numpy.clip(table_cpu, a_min=None, a_max=cut[1], out=table_cpu)
 
-            # ── Transfer compact table + remap to GPU (no-op when RUN_ON_CUDA=0) ──
+            # ── Transfer compact table + remap to GPU (no-op when RUN_ON_GPU=0) ──
             remap = np.asarray(remap_cpu)  # (total_grid,) int64 index map
             table = np.asarray(table_cpu)  # (compact_rows, N_ions)
             self._interp_table_cache = (cache_key, remap, table)

@@ -7,6 +7,7 @@ Created on Mon Jan  9 20:28:15 2023
 
 # Built-in imports
 import os
+import warnings
 import re
 import hashlib
 import time
@@ -46,7 +47,9 @@ RETAIN_BARS = False
 IONIZATION_LINK_TOKEN = "EzYYrEgXdQscQJo"
 EMISSION_LINK_TOKEN = "3Edp5YzJqWnXYWq"
 CHECK_OR_DOWNLOAD_APLASMA_DATA = bool(int(os.getenv("CHECK_OR_DOWNLOAD_APLASMA_DATA", "1")))
-RUN_ON_CUDA = bool(int(os.getenv("RUN_ON_CUDA", "0")))
+RUN_ON_GPU = bool(int(os.getenv("RUN_ON_GPU", "0")))
+if os.getenv("RUN_ON_CUDA") is not None and os.getenv("RUN_ON_GPU") is None:
+    warnings.warn("The environment variable RUN_ON_CUDA has been renamed to RUN_ON_GPU and is ignored.", RuntimeWarning, stacklevel=2)
 
 
 def should_check_or_download_data() -> bool:

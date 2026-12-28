@@ -17,7 +17,7 @@ from pathlib import Path
 
 # Set env-vars before any AstroPlasma import so the module sees them at load time
 os.environ.setdefault("CHECK_OR_DOWNLOAD_APLASMA_DATA", "0")
-os.environ.setdefault("RUN_ON_CUDA", "0")
+os.environ.setdefault("RUN_ON_GPU", "0")
 
 from astro_plasma import Ionization
 

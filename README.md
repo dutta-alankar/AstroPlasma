@@ -48,7 +48,7 @@ Or, with `uv`:
 ```bash
 uv pip install astro-plasma
 ```
-To additionally pull in the optional GPU support (`CuPy`, see the `RUN_ON_CUDA` section below):
+To additionally pull in the optional GPU support (`CuPy`, see the `RUN_ON_GPU` section below):
 ```bash
 pip install "astro-plasma[gpu]"
 ```
@@ -396,7 +396,7 @@ All the environment variables you can configure (either in env file or via expor
 |`CHUNK_SIZE_MIN`|`128`|Minimum download chunk size (KiB). The adaptive downloader will not shrink the chunk below this value even on a slow connection.|
 |`CHUNK_SIZE_MAX`|`8192`|Maximum download chunk size (KiB). The adaptive downloader will not grow the chunk above this value. If your download is aborted because of an unstable network, try decreasing this value.|
 |`CHECK_OR_DOWNLOAD_APLASMA_DATA`|`1`|Controls whether `AstroPlasma` checks for, and attempts to download, missing data files at import time and during interpolation. Set to `0` to disable all network access and file-existence checks — useful when running on an offline HPC node where all data is already present locally. Example: `export CHECK_OR_DOWNLOAD_APLASMA_DATA=0`|
-|`RUN_ON_CUDA`|`0`|When set to `1`, `AstroPlasma` will use [CuPy](https://cupy.dev/) instead of NumPy to perform array operations on a CUDA-capable GPU. This can significantly accelerate large batch interpolation workloads. If `cupy` is not installed or no CUDA device is detected at import time, the code automatically falls back to NumPy and emits a `RuntimeWarning`. Example: `export RUN_ON_CUDA=1`|
+|`RUN_ON_GPU`|`0`|When set to `1`, `AstroPlasma` will use [CuPy](https://cupy.dev/) instead of NumPy to perform array operations on a CUDA-capable GPU. This can significantly accelerate large batch interpolation workloads. If `cupy` is not installed or no CUDA device is detected at import time, the code automatically falls back to NumPy and emits a `RuntimeWarning`. Example: `export RUN_ON_GPU=1`|
 
 #### `CHECK_OR_DOWNLOAD_APLASMA_DATA` — Disable automatic data downloads
 
@@ -420,24 +420,26 @@ With this set to `0`:
 - If a required data file is absent, a `FileNotFoundError` will be raised rather than triggering a download.
 - All other `AstroPlasma` functionality remains unchanged.
 
-#### `RUN_ON_CUDA` — GPU-accelerated interpolation with CuPy
+#### `RUN_ON_GPU` — GPU-accelerated interpolation with CuPy
+
+> **Note**: this variable was called `RUN_ON_CUDA` up to version 1.0.1. The old name is ignored, with a warning.
 
 `AstroPlasma` can offload its array computations to a CUDA GPU via [CuPy](https://cupy.dev/).  Install CuPy for your CUDA version (see the [CuPy installation guide](https://docs.cupy.dev/en/stable/install.html)) and then set:
 
 ```sh
 # bash / sh
-export RUN_ON_CUDA=1
+export RUN_ON_GPU=1
 
 # csh
-setenv RUN_ON_CUDA 1
+setenv RUN_ON_GPU 1
 ```
 
 Or place it in the project-root `.env` file:
 ```sh
-RUN_ON_CUDA=1
+RUN_ON_GPU=1
 ```
 
-When `RUN_ON_CUDA=1`:
+When `RUN_ON_GPU=1`:
 - All internal array operations in `datasift.py`, `ionization.py`, and `spectrum.py` are dispatched to **CuPy** (instead of NumPy).
 - HDF5 data is transferred to the GPU at load time via `cupy.asarray()`.
 - Return values are **CuPy arrays**. Call `.get()` on them (or wrap with `numpy.asarray()`) to convert back to NumPy if needed.
@@ -445,12 +447,12 @@ When `RUN_ON_CUDA=1`:
 If `cupy` is not installed or no CUDA-capable device is found at import time, `AstroPlasma` **automatically falls back to NumPy** and emits a `RuntimeWarning`:
 
 ```
-RuntimeWarning: RUN_ON_CUDA=1 but CuPy is unavailable or no CUDA device detected (...). Falling back to numpy.
+RuntimeWarning: RUN_ON_GPU=1 but CuPy is unavailable or no CUDA device detected (...). Falling back to numpy.
 ```
 
 > **Developer note — `scaling_func` must be backend-compatible**
 >
-> The internal `DataSift._interpolate` method accepts a `scaling_func` callable that is applied to both the grid arrays and the per-cell query vectors of density, temperature and metallicity.  When `RUN_ON_CUDA=1` those arrays are **CuPy arrays**, so any `scaling_func` you supply must accept CuPy inputs.
+> The internal `DataSift._interpolate` method accepts a `scaling_func` callable that is applied to both the grid arrays and the per-cell query vectors of density, temperature and metallicity.  When `RUN_ON_GPU=1` those arrays are **CuPy arrays**, so any `scaling_func` you supply must accept CuPy inputs.
 >
 > **Wrong** (raises `TypeError` on GPU):
 > ```python
@@ -460,7 +462,7 @@ RuntimeWarning: RUN_ON_CUDA=1 but CuPy is unavailable or no CUDA device detected
 >
 > **Correct** — use the backend-agnostic shim from `compat`:
 > ```python
-> from astro_plasma.core.compat import np   # equals cupy when RUN_ON_CUDA=1, numpy otherwise
+> from astro_plasma.core.compat import np   # equals cupy when RUN_ON_GPU=1, numpy otherwise
 > result = Ionization._interpolate(..., scaling_func=np.log10)
 > ```
 >

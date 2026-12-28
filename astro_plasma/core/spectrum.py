@@ -117,7 +117,7 @@ class EmissionSpectrum(DataSift):
         self.spectrum = np.zeros((self._energy.shape[0], 2))
         self.spectrum[:, 0] = np.asarray(self._energy)  # promote to current device
 
-        # Coerce array inputs to the correct backend type (CuPy when RUN_ON_CUDA=1).
+        # Coerce array inputs to the correct backend type (CuPy when RUN_ON_GPU=1).
         # Plain NumPy arrays arriving from MPI broadcast would cause isinstance
         # checks in _process_arguments_flags to misidentify them as scalars.
         if hasattr(nH, "__len__") or hasattr(nH, "shape"):

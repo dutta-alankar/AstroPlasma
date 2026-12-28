@@ -198,6 +198,12 @@ class Ionization(DataSift):
 
         """
 
+        # Coerce array inputs to the correct backend type (CuPy when RUN_ON_GPU=1);
+        # plain NumPy arrays would otherwise be mistaken for scalars.
+        nH, temperature, metallicity, redshift = (
+            np.asarray(value) if hasattr(value, "__len__") or hasattr(value, "shape") else value for value in (nH, temperature, metallicity, redshift)
+        )
+
         _is_multiple = self._determine_multiple(nH, temperature, metallicity, redshift, mode)
 
         if all_ions:
@@ -301,7 +307,7 @@ class Ionization(DataSift):
         # element = 1: H, 2: He, 3: Li, ... 30: Zn
         # ion = 1 : neutral, 2: +, 3: ++ .... (element+1): (++++... element times)
 
-        # Coerce array inputs to the correct backend type (CuPy when RUN_ON_CUDA=1).
+        # Coerce array inputs to the correct backend type (CuPy when RUN_ON_GPU=1).
         # Plain NumPy arrays can arrive from MPI broadcast on non-root ranks; without
         # this conversion isinstance(x, cp.ndarray) returns False (breaking the
         # scalar-vs-array detection logic) and downstream ufuncs/interpolation can fail
