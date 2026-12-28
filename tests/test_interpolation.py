@@ -100,17 +100,17 @@ def test_spectrum_against_scipy():
     spectrum = to_numpy(EmissionSpectrum.interpolate_spectrum(nH=nH, temperature=temperature, metallicity=metallicity, redshift=0.0, mode="PIE"))
     for column in np.argsort(spectrum[:, 1])[-3:]:
         expected = scipy_reference(EmissionSpectrum, "output/emission/PIE/total", column, nH, temperature, metallicity, density_power=2)
-        assert np.isclose(spectrum[column, 1], expected[0], rtol=1e-6)
+        assert np.isclose(spectrum[column, 1], expected[0], rtol=1e-6, atol=0.0)
 
 
 @pytest.mark.parametrize("metallicity", [0.4, 1.0])
 def test_number_densities_are_consistent(metallicity):
     kwargs = dict(nH=1e-3, temperature=2e4, metallicity=metallicity, redshift=0.0, mode="PIE")
     n = {part: float(Ionization.interpolate_num_dens(part_type=part, **kwargs)) for part in ("all", "electron", "ion", "neutral")}
-    assert np.isclose(n["all"], n["electron"] + n["ion"] + n["neutral"])
+    assert np.isclose(n["all"], n["electron"] + n["ion"] + n["neutral"], atol=0.0)
     # Hydrogen does not scale with metallicity
     hydrogen = sum(float(Ionization.interpolate_num_dens(element=element, **kwargs)) for element in ("HI", "HII"))
-    assert np.isclose(hydrogen, 1e-3 * Xp(metallicity) / X_solar, rtol=2e-2)
+    assert np.isclose(hydrogen, 1e-3 * Xp(metallicity) / X_solar, rtol=2e-2, atol=0.0)
 
 
 def test_no_warning_inside_table():
@@ -136,8 +136,10 @@ def test_emission_at_lowest_densities(mode):
 
 
 def test_emission_scales_with_density_squared():
-    # Collisional gas at low density: exactly two-body, also between the table densities
+    # Two-body emission of collisional gas. Above nH = 1e-4 the tabulated lines near
+    # 1 keV depart from it by a few per cent. The table densities are 0.25 dex apart,
+    # so all but the first and last of these lie between them.
     kwargs = dict(temperature=1e7, metallicity=0.2, redshift=0, mode="CIE")
-    nH = np.logspace(-5, -3, 9)
+    nH = np.logspace(-5, -4, 8)
     scaled = [to_numpy(EmissionSpectrum.interpolate_spectrum(nH=n, **kwargs))[:, 1].sum() / n**2 for n in nH]
-    assert np.allclose(scaled, scaled[0], rtol=0.01)
+    assert np.allclose(scaled, scaled[0], rtol=0.01, atol=0.0)

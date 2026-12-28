@@ -60,7 +60,7 @@ def test_num_dens():
     )
     assert np.array(ne).ndim == 0
     ne_expected = 0.00014109273635504364
-    assert np.isclose(ne, ne_expected)
+    assert np.isclose(ne, ne_expected, atol=0.0)
 
     n = num_dens(
         nH=nH,
@@ -71,7 +71,7 @@ def test_num_dens():
         part_type="all",
     )
     n_expected = 0.0002714494724008499
-    assert np.isclose(n, n_expected)
+    assert np.isclose(n, n_expected, atol=0.0)
 
     ni = num_dens(
         nH=nH,
@@ -82,7 +82,7 @@ def test_num_dens():
         part_type="ion",
     )
     ni_expected = 0.0001303566275059837
-    assert np.isclose(ni, ni_expected)
+    assert np.isclose(ni, ni_expected, atol=0.0)
 
     nn = num_dens(
         nH=nH,
@@ -93,7 +93,7 @@ def test_num_dens():
         part_type="neutral",
     )
     nn_expected = 1.0853982266079241e-10
-    assert np.isclose(nn, nn_expected)
+    assert np.isclose(nn, nn_expected, atol=0.0)
 
     nHI = num_dens(
         nH=nH,
@@ -104,7 +104,7 @@ def test_num_dens():
         element="HI",
     )
     nHI_expected = 1.0834098868286872e-10
-    assert np.isclose(nHI, nHI_expected)
+    assert np.isclose(nHI, nHI_expected, atol=0.0)
 
 
 def test_mu():

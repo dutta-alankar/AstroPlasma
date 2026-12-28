@@ -132,6 +132,29 @@ def test_ion_frac_cuda_matches_numpy(monkeypatch):
 
 
 @cuda_available
+def test_numpy_vectors_match_scalar_calls(monkeypatch):
+    """NumPy vectors, redshift included, are converted to CuPy and not mistaken for scalars."""
+    import cupy as cp
+
+    fIon = _use_cuda_backend(monkeypatch).Ionization.interpolate_ion_frac
+    nH = np.array([1.2e-04, 2.0e-04, 1.2e-04, 2.0e-04])
+    temperature = np.array([4.2e05, 3.0e05, 4.2e05, 3.0e05])
+    metallicity = np.array([0.99, 0.6, 0.6, 0.99])
+    # The first two match a tabulated redshift, the others lie between two of them
+    redshift = np.array([0.0, 0.001, 0.05, 0.1])
+
+    together = fIon(nH=nH, temperature=temperature, metallicity=metallicity, redshift=redshift, element="OVI", mode="PIE")
+    assert isinstance(together, cp.ndarray), "Expected a cupy.ndarray result"
+    assert together.shape == nH.shape
+
+    single = [
+        float(fIon(nH=n, temperature=T, metallicity=Z, redshift=z, element="OVI", mode="PIE"))
+        for n, T, Z, z in zip(nH.tolist(), temperature.tolist(), metallicity.tolist(), redshift.tolist())
+    ]
+    assert np.allclose(cp.asnumpy(together), single, rtol=1e-10, atol=0.0)
+
+
+@cuda_available
 def test_num_dens_cuda_matches_numpy(monkeypatch):
     """Electron number density on GPU matches the NumPy reference value."""
     import cupy as cp
@@ -150,7 +173,7 @@ def test_num_dens_cuda_matches_numpy(monkeypatch):
 
     ne_numpy = float(cp.asnumpy(cp.asarray(ne)))
     ne_expected = 0.00014109273635504364
-    assert np.isclose(ne_numpy, ne_expected), f"CuPy result {ne_numpy:.6e} differs from expected {ne_expected:.6e}"
+    assert np.isclose(ne_numpy, ne_expected, atol=0.0), f"CuPy result {ne_numpy:.6e} differs from expected {ne_expected:.6e}"
 
 
 @cuda_available
