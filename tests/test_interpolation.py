@@ -21,8 +21,8 @@ def to_numpy(x):
     return np.asarray(x.get() if hasattr(x, "get") else x)
 
 
-def scipy_interpolator(table, dataset, column, entry=0):
-    """Multilinear in log10 nH, T and Z at one tabulated redshift."""
+def scipy_interpolator(table, dataset, column, entry=0, density_power=0):
+    """Multilinear in log10 nH, T and Z at one tabulated redshift, for values / nH**density_power."""
     shape = (table.Z_data.size, table.T_data.size, table.nH_data.size)
     rows = np.arange(entry * np.prod(shape), (entry + 1) * np.prod(shape))
     values = np.empty(rows.size)
@@ -31,7 +31,7 @@ def scipy_interpolator(table, dataset, column, entry=0):
             here = rows // table.batch_size == batch
             values[here] = data[dataset][:, column][rows[here] % table.batch_size]
     grid = [np.log10(g) for g in (table.Z_data, table.T_data, table.nH_data)]
-    return RegularGridInterpolator(grid, values.reshape(shape))
+    return RegularGridInterpolator(grid, values.reshape(shape) / table.nH_data**density_power)
 
 
 @pytest.fixture
@@ -80,8 +80,9 @@ def test_spectrum_against_scipy():
     nH, temperature, metallicity = 1.2e-3, 4.2e5, 0.4
     spectrum = to_numpy(EmissionSpectrum.interpolate_spectrum(nH=nH, temperature=temperature, metallicity=metallicity, redshift=0.0, mode="PIE"))
     for column in np.argsort(spectrum[:, 1])[-3:]:
-        expected = scipy_interpolator(EmissionSpectrum, "output/emission/PIE/total", column)(np.log10([metallicity, temperature, nH]))
-        assert np.isclose(spectrum[column, 1], expected[0], rtol=1e-6)
+        expected = scipy_interpolator(EmissionSpectrum, "output/emission/PIE/total", column, density_power=2)
+        expected = nH**2 * expected(np.log10([metallicity, temperature, nH]))[0]
+        assert np.isclose(spectrum[column, 1], expected, rtol=1e-6)
 
 
 @pytest.mark.parametrize("metallicity", [0.1, 0.3, 1.0])
@@ -113,5 +114,12 @@ def test_emission_at_lowest_densities(mode):
     """Issue 39: below nH = 1.8e-6 the spectrum was ~12 orders of magnitude too bright."""
     kwargs = dict(temperature=1e7, metallicity=0.2, redshift=0, mode=mode)
     low, high = (to_numpy(EmissionSpectrum.interpolate_spectrum(nH=nH, **kwargs))[:, 1].sum() for nH in (1.1e-6, 2e-6))
-    # Emissivity scales as nH^2, up to the error of interpolating on a 0.25 dex grid
-    assert np.isclose(low / high, (1.1 / 2) ** 2, rtol=0.25)
+    assert np.isclose(low / high, (1.1 / 2) ** 2, rtol=0.05)
+
+
+def test_emission_scales_with_density_squared():
+    # Collisional gas at low density: exactly two-body, also between the table densities
+    kwargs = dict(temperature=1e7, metallicity=0.2, redshift=0, mode="CIE")
+    nH = np.logspace(-5, -3, 9)
+    scaled = [to_numpy(EmissionSpectrum.interpolate_spectrum(nH=n, **kwargs))[:, 1].sum() / n**2 for n in nH]
+    assert np.allclose(scaled, scaled[0], rtol=0.01)

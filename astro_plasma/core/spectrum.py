@@ -142,6 +142,7 @@ class EmissionSpectrum(DataSift):
                 (self.spectrum.shape[0],),
                 scaling_func,
                 (None, None),  # threshold cuts
+                density_power=2,  # two-body emission
             )
             spectrum = spectrum.flatten().reshape((*self._input_shape, spectrum.shape[-1]))
             self.spectrum = np.zeros((*spectrum.shape, 2), dtype=np.float64)
@@ -159,5 +160,6 @@ class EmissionSpectrum(DataSift):
                 (self.spectrum.shape[0],),
                 scaling_func,
                 (None, None),  # threshold cuts
+                density_power=2,  # two-body emission
             )
         return self.spectrum

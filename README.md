@@ -466,7 +466,7 @@ $$w = \prod_{q} \begin{cases} x_q & \text{upper neighbour} \\ 1-x_q & \text{lowe
 
 **Redshift.** A redshift within 0.01 of a tabulated value (`REDSHIFT_MATCH_TOL` in `astro_plasma/core/datasift.py`) is not interpolated: only the table entries at that redshift are used. `redshift=0` therefore means the UV background at $z=0$. Other redshifts are interpolated between the two neighbours. The tabulated values are in `Ionization.red_data` and `EmissionSpectrum.red_data`.
 
-**Interpolated values.** Ionization fractions are interpolated as $\log_{10}$ of the fraction. Emission spectra are interpolated as the emissivity itself.
+**Interpolated values.** Ionization fractions are interpolated as $\log_{10}$ of the fraction. Emission spectra are interpolated as emissivity divided by $n_{\rm H}^2$ and multiplied by the requested $n_{\rm H}^2$ afterwards. The emissivity itself changes by a factor of 3 between neighbouring densities of the table, while this ratio hardly does.
 
 **Outside the table**, the value at the nearest edge is used and a `RuntimeWarning` gives the covered range. To go further, generate a database for your range as described [below](#instructions-on-generating-cloudy-database).
 
@@ -475,6 +475,7 @@ $$w = \prod_{q} \begin{cases} x_q & \text{upper neighbour} \\ 1-x_q & \text{lowe
 > **Results differ from version 1.0.1 and earlier.** Those versions
 > - weighted the 16 surrounding entries by inverse distance in unscaled units, where temperature outweighs everything else. Neighbouring densities, metallicities and redshifts were in effect averaged equally, so `redshift=0` mixed in the next tabulated redshift;
 > - read the table one density step too low (0.05 dex for ionization, 0.25 dex for emission). In the lowest density step this returned the values for $n_{\rm H} = 1\ \rm cm^{-3}$, about $10^{12}$ times too large for emission below $1.8\times10^{-6}\ \rm cm^{-3}$ ([#39](https://github.com/dutta-alankar/AstroPlasma/issues/39));
+> - averaged emissivities without dividing by $n_{\rm H}^2$;
 > - scaled `HI`, `HII` and helium ions with metallicity when requested as a single `element`;
 > - counted each metal ion as many times as its charge in `part_type="ion"`.
 >

@@ -525,6 +525,7 @@ class DataSift(ABC):
             None,
         ),
         columns: Optional[Union[slice, List[int], np.ndarray]] = None,
+        density_power: int = 0,
     ) -> Tuple[np.ndarray, bool]:
         """
         Interpolate from pre-computed Cloudy table.
@@ -571,6 +572,11 @@ class DataSift(ABC):
             column.  Restricting the columns cuts both the peak memory and the
             gather cost of the 16-corner interpolation proportionally, which
             matters a great deal for the ionization table's 495 species.
+        density_power : int, optional
+            Interpolate the table values divided by nH**density_power, and
+            multiply the result by the requested nH**density_power.  Use it for
+            values that vary steeply with density, e.g. 2 for emissivities.
+            The default is 0.
 
         Returns
         -------
@@ -737,6 +743,9 @@ class DataSift(ABC):
         stride_Z = N_nH * N_T
         stride_red = N_nH * N_T * N_Z
 
+        nH_grid = np.asarray(self.nH_data, dtype=np.float64)
+        nH_inside = np.clip(nH_v, float(self.nH_data[0]), float(self.nH_data[-1]))
+
         result = np.zeros((N_cells, N_ions), dtype=np.float64)
         # Without any redshift to interpolate the 8 corners at that redshift suffice
         for di, dj, dk, dm in product(range(2), range(2), range(2), range(1 if bool(_matched.all()) else 2)):
@@ -745,6 +754,8 @@ class DataSift(ABC):
             # Flat table index for each cell's corner → remap to compact table
             flat_idx = mc * stride_red + (k_f + dk) * stride_Z + (j_f + dj) * stride_T + (i_f + di)  # (N_cells,)
             weight = (x_nH if di else 1.0 - x_nH) * (x_T if dj else 1.0 - x_T) * (x_Z if dk else 1.0 - x_Z) * (x_red if dm else 1.0 - x_red)
+            if density_power != 0:
+                weight = weight * (nH_inside / nH_grid[i_f + di]) ** density_power
             result += weight[:, None] * table[remap[flat_idx]]  # GPU gather → (N_cells, N_ions)
 
         # ── Return ────────────────────────────────────────────────────────────
