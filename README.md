@@ -534,8 +534,8 @@ Then create the matching `pypi` and `testpypi` environments under *Settings → 
 2. Tag the merge commit and push the tag:
    ```bash
    git checkout main && git pull
-   git tag release_v1.0.1
-   git push origin release_v1.0.1
+   git tag release_v1.1.0
+   git push origin release_v1.1.0
    ```
 3. Watch the run under *Actions*. It stops before PyPI if the version guard fails, if `twine check` fails, or if the wheel contents are wrong — the `Cloudy` `.h5` tables must never be packaged, and `solar_GASS10.abn` and `cooltable.dat` must always be.
 
