@@ -73,7 +73,7 @@ class EmissionSpectrum(DataSift):
         metallicity: Union[int, float] = 0.5,
         redshift: Union[int, float] = 0.2,
         mode: str = "PIE",
-        scaling_func: Callable = lambda x: x,
+        scaling_func: Optional[Callable] = None,
     ) -> np.ndarray:
         """
         Interpolate emission spectrum from pre-computed Cloudy table.
@@ -98,9 +98,10 @@ class EmissionSpectrum(DataSift):
             either CIE (collisional) or PIE (photo).
             The default is 'PIE'.
         scaling_func : callable function, optional
-            function space in which intrepolation is
-            carried out.
-            The default is linear. log10 is another popular choice.
+            coordinate in which density, temperature and
+            metallicity are interpolated.
+            The default (None) is log10 where the table
+            spans more than 1 dex, and linear otherwise.
 
         Returns
         -------

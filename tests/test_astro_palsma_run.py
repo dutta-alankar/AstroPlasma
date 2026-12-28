@@ -33,7 +33,7 @@ def test_ion_frac():
         mode=mode,
     )  # This value is in log10
     fOVI = np.power(10.0, fOVI)
-    fOVI_expected = 8.895256915490418e-02
+    fOVI_expected = 0.08880269642054947
     assert np.isclose(fOVI, fOVI_expected)
 
 
@@ -59,7 +59,7 @@ def test_num_dens():
         part_type="electron",
     )
     assert np.array(ne).ndim == 0
-    ne_expected = 1.4109277149716788e-04
+    ne_expected = 0.00014109273635504364
     assert np.isclose(ne, ne_expected)
 
     n = num_dens(
@@ -70,7 +70,7 @@ def test_num_dens():
         mode=mode,
         part_type="all",
     )
-    n_expected = 2.714495226687527e-04
+    n_expected = 0.0002714494724008499
     assert np.isclose(n, n_expected)
 
     ni = num_dens(
@@ -81,7 +81,7 @@ def test_num_dens():
         mode=mode,
         part_type="ion",
     )
-    ni_expected = 1.3087928999569684e-04
+    ni_expected = 0.0001303566275059837
     assert np.isclose(ni, ni_expected)
 
     nn = num_dens(
@@ -92,7 +92,7 @@ def test_num_dens():
         mode=mode,
         part_type="neutral",
     )
-    nn_expected = 1.0861042185130847e-10
+    nn_expected = 1.0853982266079241e-10
     assert np.isclose(nn, nn_expected)
 
     nHI = num_dens(
@@ -103,7 +103,7 @@ def test_num_dens():
         mode=mode,
         element="HI",
     )
-    nHI_expected = 1.0731159716825104e-10
+    nHI_expected = 1.0834098868286872e-10
     assert np.isclose(nHI, nHI_expected)
 
 
@@ -128,7 +128,7 @@ def test_mu():
         mode=mode,
         part_type="all",
     )
-    mu_expected = 0.6181703336141905
+    mu_expected = 0.6181704480889985
     assert np.isclose(mu, mu_expected)
 
     mu_e = mean_mass(
@@ -139,7 +139,7 @@ def test_mu():
         mode=mode,
         part_type="electron",
     )
-    mu_e_expected = 1.1893028977102762
+    mu_e_expected = 1.189303193931267
     assert np.isclose(mu_e, mu_e_expected)
 
     mu_i = mean_mass(
@@ -150,7 +150,7 @@ def test_mu():
         mode=mode,
         part_type="ion",
     )
-    mu_i_expected = 1.2821130218010255
+    mu_i_expected = 1.2872536302755537
     assert np.isclose(mu_i, mu_i_expected)
 
 
@@ -171,4 +171,4 @@ def test_spectrum():
     spectrum = gen_spectrum(nH=nH, temperature=temperature, metallicity=metallicity, redshift=redshift, mode=mode)
 
     spectrum_expected = np.loadtxt("tests/sample_spectrum.txt")
-    assert np.sum(np.abs(spectrum - spectrum_expected)) < 1.0e-06
+    assert np.allclose(spectrum, spectrum_expected, rtol=1.0e-06, atol=0.0)

@@ -17,6 +17,15 @@ from .utils import should_check_or_download_data
 
 _warn = False
 
+# A requested redshift this close to a tabulated one uses that table entry
+# directly; only redshifts further from every entry are interpolated.
+REDSHIFT_MATCH_TOL = 1.0e-2
+
+
+def _spans_a_decade(grid: "_numpy.ndarray") -> bool:
+    """True if a table grid is positive and covers more than 1 dex."""
+    return bool(grid[0] > 0 and grid[-1] > 10.0 * grid[0])
+
 
 class inherited_from_DataSift(Protocol):
     # This must be compulsorily implemented by any class inheriting from DataSift
@@ -254,6 +263,13 @@ class DataSift(ABC):
                 vals = vals[:1]
             candidate_indices.append(self._candidate_indices(vals, _numpy.asarray(grid, dtype=float)))
 
+            if arg_pos == 3:
+                # A matched redshift only ever reads its own table entry
+                nearest, matched = self._match_redshift(vals)
+                candidate_indices[3] = _numpy.unique(
+                    _numpy.concatenate((nearest[matched], self._candidate_indices(vals[~matched], _numpy.asarray(grid, dtype=float))))
+                ).astype(_numpy.int64)
+
         i_cand, j_cand, k_cand, m_cand = candidate_indices
         n_nH, n_T, n_Z = self.nH_data.shape[0], self.T_data.shape[0], self.Z_data.shape[0]
         counters = (
@@ -308,6 +324,27 @@ class DataSift(ABC):
             )
         )
         return _numpy.unique(_numpy.clip(candidates, 0, n - 1)).astype(_numpy.int64)
+
+    def _match_redshift(self: "DataSift", redshift: "_numpy.ndarray") -> Tuple["_numpy.ndarray", "_numpy.ndarray"]:
+        """
+        Match requested redshifts to the tabulated ones.
+
+        Parameters
+        ----------
+        redshift : np.ndarray
+            Requested redshifts (plain NumPy, 1D).
+
+        Returns
+        -------
+        (nearest, matched) : (np.ndarray, np.ndarray)
+            Index of the closest tabulated redshift, and whether it lies within
+            REDSHIFT_MATCH_TOL so that no redshift interpolation is needed.
+
+        """
+        grid = _numpy.asarray(self.red_data, dtype=float)
+        upper = _numpy.clip(_numpy.searchsorted(grid, redshift), 1, grid.shape[0] - 1)
+        nearest = _numpy.where(redshift - grid[upper - 1] <= grid[upper] - redshift, upper - 1, upper)
+        return nearest, _numpy.abs(grid[nearest] - redshift) <= REDSHIFT_MATCH_TOL
 
     def _transform_edges(self: "DataSift", i: int, j: int, k: int, m: int) -> Tuple[int, int, int, int]:
         # Detect the edge cases
@@ -388,9 +425,9 @@ class DataSift(ABC):
             _s = int(_numpy.sum(metallicity > self.Z_data))
             k_vals = [_s - 1, _s]
 
-        if int(_numpy.sum(redshift == self.red_data)) == 1:
-            eq = int(_numpy.where(redshift == self.red_data)[0][0])
-            m_vals = [eq - 1, eq, eq + 1]
+        nearest, matched = self._match_redshift(_numpy.array([redshift]))
+        if matched[0]:
+            m_vals = [int(nearest[0])]
         else:
             _s = int(_numpy.sum(redshift > self.red_data))
             m_vals = [_s - 1, _s]
@@ -458,7 +495,7 @@ class DataSift(ABC):
         mode: str,
         interp_data: str,
         interp_value_shape: Union[Tuple[int], List[int]],
-        scaling_func: Callable = lambda x: x,
+        scaling_func: Optional[Callable] = None,
         cut: Tuple[Optional[Union[float, int]], Optional[Union[float, int]]] = (
             None,
             None,
@@ -467,6 +504,13 @@ class DataSift(ABC):
     ) -> Tuple[np.ndarray, bool]:
         """
         Interpolate from pre-computed Cloudy table.
+
+        The table values are interpolated linearly along each of density,
+        temperature, metallicity and redshift (multilinear interpolation).  The
+        coordinate is log10 for quantities whose tabulated range exceeds 1 dex.
+        A redshift within REDSHIFT_MATCH_TOL of a tabulated one is not
+        interpolated: only the entries at that redshift are used.  Requests
+        outside the table take the value at its edge.
 
         Parameters
         ----------
@@ -490,9 +534,11 @@ class DataSift(ABC):
         interp_data : str
             data location within HDF5 file
         scaling_func : callable function, optional
-            function space in which intrepolation is
-            carried out.
-            The default is linear. log10 is another popular choice.
+            coordinate in which density, temperature and
+            metallicity are interpolated.
+            The default (None) is log10 where the table
+            spans more than 1 dex, and linear otherwise.
+            Redshift is always linear, as it starts at 0.
         cut : upper and lower bound on  data
             The default is (None, None)
         columns : slice, list, np.ndarray, optional
@@ -559,10 +605,7 @@ class DataSift(ABC):
         #      (size = total_size; for ionization: 1M × int64 = 8 MB — fine).
         #   3. Use remap[flat_idx] to index into the compact table on GPU.
         #
-        # Original per-cell access:  local_pos = counter % batch_size - 1
-        #   counter % batch_size == k  →  local_pos = k - 1  (raw row k-1)
-        #   k == 0                     →  local_pos = -1      (raw row bs-1)
-        # Equivalently: compact_row = roll(raw, +1) so compact[k] = raw[(k-1)%bs]
+        # Row r of batch b holds the grid point with counter b * batch_size + r.
         #
         total_grid = N_nH * N_T * N_Z * N_red  # == self.total_size
 
@@ -606,7 +649,7 @@ class DataSift(ABC):
                     raw = _numpy.asarray(hdf[interp_data][:bs], dtype=_numpy.float64)
                 if col_index is not None:
                     raw = raw[:, col_index]
-                table_cpu[compact_start : compact_start + bs] = _numpy.roll(raw, shift=1, axis=0)
+                table_cpu[compact_start : compact_start + bs] = raw
 
             # Apply value bounds on CPU before GPU transfer
             if cut[0] is not None:
@@ -618,11 +661,6 @@ class DataSift(ABC):
             remap = np.asarray(remap_cpu)  # (total_grid,) int64 index map
             table = np.asarray(table_cpu)  # (compact_rows, N_ions)
             self._interp_table_cache = (cache_key, remap, table)
-
-        nH_grid = np.asarray(self.nH_data)  # (N_nH,)
-        T_grid = np.asarray(self.T_data)  # (N_T,)
-        Z_grid = np.asarray(self.Z_data)  # (N_Z,)
-        red_grid = np.asarray(self.red_data)  # (N_red,)
 
         # ── Build flat (N_cells,) input vectors on GPU ────────────────────────
         N_cells = math.prod(_input_shape)
@@ -639,78 +677,49 @@ class DataSift(ABC):
         Z_v = _expand(argument_collection[2], _array_argument[2], _dummy_array[2])
         red_v = _expand(argument_collection[3], _array_argument[3], _dummy_array[3])
 
-        # ── Apply scaling function to grids and query values ──────────────────
-        sc_nH_g = scaling_func(nH_grid)  # (N_nH,)
-        sc_T_g = scaling_func(T_grid)  # (N_T,)
-        sc_Z_g = scaling_func(Z_grid)  # (N_Z,)
-        sc_red_g = scaling_func(red_grid)  # (N_red,)
+        # ── Position of every cell between its two neighbouring grid values ────
+        def _locate(grid_cpu, values, scale):
+            # Lower grid index and fractional distance from it to the next one.
+            # Clipping gives requests outside the table the value at its edge.
+            grid_cpu = _numpy.asarray(grid_cpu, dtype=_numpy.float64)
+            grid = np.asarray(grid_cpu)
+            values = np.clip(values, float(grid_cpu[0]), float(grid_cpu[-1]))
+            lower = np.clip(np.searchsorted(grid, values, side="right") - 1, 0, grid_cpu.shape[0] - 2).astype(np.int64)
+            if scale is not None:
+                grid, values = scale(grid), scale(values)
+            return lower, (values - grid[lower]) / (grid[lower + 1] - grid[lower])
 
-        sc_nH_v = scaling_func(nH_v)  # (N_cells,)
-        sc_T_v = scaling_func(T_v)
-        sc_Z_v = scaling_func(Z_v)
-        sc_red_v = scaling_func(red_v)
+        def _scale(grid_cpu):
+            if scaling_func is not None:
+                return scaling_func
+            return np.log10 if _spans_a_decade(grid_cpu) else None
 
-        # ── Floor-index via searchsorted (vectorised over all N_cells) ─────────
-        # searchsorted(a, v, side='right') - 1  →  last grid index with a[i] <= v
-        i_f = np.searchsorted(sc_nH_g, sc_nH_v, side="right") - 1
-        j_f = np.searchsorted(sc_T_g, sc_T_v, side="right") - 1
-        k_f = np.searchsorted(sc_Z_g, sc_Z_v, side="right") - 1
-        m_f = np.searchsorted(sc_red_g, sc_red_v, side="right") - 1
+        i_f, x_nH = _locate(self.nH_data, nH_v, _scale(self.nH_data))
+        j_f, x_T = _locate(self.T_data, T_v, _scale(self.T_data))
+        k_f, x_Z = _locate(self.Z_data, Z_v, _scale(self.Z_data))
+        m_f, x_red = _locate(self.red_data, red_v, None)
 
-        i_f = np.clip(i_f, 0, N_nH - 2).astype(np.int64)
-        j_f = np.clip(j_f, 0, N_T - 2).astype(np.int64)
-        k_f = np.clip(k_f, 0, N_Z - 2).astype(np.int64)
-        m_f = np.clip(m_f, 0, N_red - 2).astype(np.int64)
+        # ── Cells whose redshift is tabulated read only that table entry ───────
+        _red_cpu = argument_collection[3].get() if hasattr(argument_collection[3], "get") else _numpy.asarray(argument_collection[3])
+        _nearest, _matched = self._match_redshift(_numpy.asarray(_red_cpu, dtype=float))
+        # Length N_cells for per-cell redshifts, else 1 and broadcast
+        m_nearest, m_matched = np.asarray(_nearest), np.asarray(_matched)
+        x_red = np.where(m_matched, 0.0, x_red)
 
-        # ── Vectorised IDW over 2^4 = 16 corners, all N_cells simultaneously ──
+        # ── Multilinear sum over the corners, all N_cells simultaneously ───────
         stride_T = N_nH
         stride_Z = N_nH * N_T
         stride_red = N_nH * N_T * N_Z
-        epsilon = 1e-15
 
-        corners = list(product(range(2), range(2), range(2), range(2)))
-
-        # Fill a pre-allocated (16, N_cells, N_ions) buffer rather than building
-        # a list and then np.stack-ing it: the stack would briefly hold a second
-        # full copy, and on a 10^7-cell chunk that alone exhausted the GPU.
-        all_values = np.empty((len(corners), N_cells, N_ions), dtype=table.dtype)
-        all_weights = np.empty((len(corners), N_cells), dtype=np.float64)
-
-        for c, (di, dj, dk, dm) in enumerate(corners):
-            ic = np.clip(i_f + di, 0, N_nH - 1)  # (N_cells,)
-            jc = np.clip(j_f + dj, 0, N_T - 1)
-            kc = np.clip(k_f + dk, 0, N_Z - 1)
-            mc = np.clip(m_f + dm, 0, N_red - 1)
-
+        result = np.zeros((N_cells, N_ions), dtype=np.float64)
+        # Without any redshift to interpolate the 8 corners at that redshift suffice
+        for di, dj, dk, dm in product(range(2), range(2), range(2), range(1 if bool(_matched.all()) else 2)):
+            # For a matched cell both redshift corners are the matched entry
+            mc = np.where(m_matched, m_nearest, m_f + dm)
             # Flat table index for each cell's corner → remap to compact table
-            flat_idx = mc * stride_red + kc * stride_Z + jc * stride_T + ic  # (N_cells,)
-            all_values[c] = table[remap[flat_idx]]  # GPU gather → (N_cells, N_ions)
-
-            # L2 distance in scaled parameter space
-            d_i = np.abs(sc_nH_g[ic] - sc_nH_v)  # (N_cells,)
-            d_j = np.abs(sc_T_g[jc] - sc_T_v)
-            d_k = np.abs(sc_Z_g[kc] - sc_Z_v)
-            d_m = np.abs(sc_red_g[mc] - sc_red_v)
-
-            dist = np.sqrt(d_i**2 + d_j**2 + d_k**2 + d_m**2)
-            all_weights[c] = 1.0 / np.where(dist == 0.0, epsilon, dist)
-
-        # Outlier filter: zero out corners whose value deviates > 2σ from mean
-        mean_v = np.mean(all_values, axis=0)  # (N_cells, N_ions)
-        std_v = np.std(all_values, axis=0)
-        std_v *= 2.0  # fold the 2σ factor in, so the test below needs no temporary
-        denom = np.sum(all_weights, axis=0)  # (N_cells,)
-        numer = np.zeros((N_cells, N_ions), dtype=all_values.dtype)
-
-        # Mask and accumulate one corner at a time.  The vectorised form built
-        # three more (16, N_cells, N_ions) temporaries — the deviation, the
-        # boolean mask and the np.where copy — which dominated peak memory.
-        for c in range(len(corners)):
-            corner = all_values[c]
-            outlier = np.abs(corner - mean_v) > std_v  # (N_cells, N_ions)
-            numer += all_weights[c][:, None] * np.where(outlier, 0.0, corner)
-
-        result = numer / denom[:, None]  # (N_cells, N_ions)
+            flat_idx = mc * stride_red + (k_f + dk) * stride_Z + (j_f + dj) * stride_T + (i_f + di)  # (N_cells,)
+            weight = (x_nH if di else 1.0 - x_nH) * (x_T if dj else 1.0 - x_T) * (x_Z if dk else 1.0 - x_Z) * (x_red if dm else 1.0 - x_red)
+            result += weight[:, None] * table[remap[flat_idx]]  # GPU gather → (N_cells, N_ions)
 
         # ── Return ────────────────────────────────────────────────────────────
         if sum(_dummy_array) == 4 or sum(_array_argument) == 0:

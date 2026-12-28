@@ -127,7 +127,7 @@ def test_ion_frac_cuda_matches_numpy(monkeypatch):
     assert isinstance(fOVI, cp.ndarray), "Expected a cupy.ndarray result"
 
     fOVI_numpy = float(cp.asnumpy(cp.power(10.0, fOVI)))
-    fOVI_expected = 8.895256915490418e-02
+    fOVI_expected = 0.08880269642054947
     assert np.isclose(fOVI_numpy, fOVI_expected), f"CuPy result {fOVI_numpy:.6e} differs from expected {fOVI_expected:.6e}"
 
 
@@ -149,7 +149,7 @@ def test_num_dens_cuda_matches_numpy(monkeypatch):
     )
 
     ne_numpy = float(cp.asnumpy(cp.asarray(ne)))
-    ne_expected = 1.4109277149716788e-04
+    ne_expected = 0.00014109273635504364
     assert np.isclose(ne_numpy, ne_expected), f"CuPy result {ne_numpy:.6e} differs from expected {ne_expected:.6e}"
 
 
@@ -172,7 +172,7 @@ def test_spectrum_cuda_matches_numpy(monkeypatch):
     spectrum_numpy = cp.asnumpy(cp.asarray(spectrum))
     # Resolve relative to the test file so the test passes regardless of cwd
     spectrum_expected = np.loadtxt(Path(__file__).parent / "sample_spectrum.txt")
-    assert np.sum(np.abs(spectrum_numpy - spectrum_expected)) < 1.0e-06, "CuPy spectrum deviates from expected reference spectrum"
+    assert np.allclose(spectrum_numpy, spectrum_expected, rtol=1.0e-06, atol=0.0), "CuPy spectrum deviates from expected reference spectrum"
 
 
 def test_compat_falls_back_to_numpy_without_cuda(monkeypatch):

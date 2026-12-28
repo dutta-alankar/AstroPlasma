@@ -431,7 +431,7 @@ RuntimeWarning: RUN_ON_CUDA=1 but CuPy is unavailable or no CUDA device detected
 
 > **Developer note — `scaling_func` must be backend-compatible**
 >
-> The internal `DataSift._interpolate` method accepts a `scaling_func` callable that is applied to both the grid arrays (`nH_grid`, `T_grid`, …) and the per-cell query vectors.  When `RUN_ON_CUDA=1` those arrays are **CuPy arrays**, so any `scaling_func` you supply must accept CuPy inputs.
+> The internal `DataSift._interpolate` method accepts a `scaling_func` callable that is applied to both the grid arrays and the per-cell query vectors of density, temperature and metallicity.  When `RUN_ON_CUDA=1` those arrays are **CuPy arrays**, so any `scaling_func` you supply must accept CuPy inputs.
 >
 > **Wrong** (raises `TypeError` on GPU):
 > ```python
@@ -445,7 +445,40 @@ RuntimeWarning: RUN_ON_CUDA=1 but CuPy is unavailable or no CUDA device detected
 > result = Ionization._interpolate(..., scaling_func=np.log10)
 > ```
 >
-> The default (`scaling_func=lambda x: x`) is always safe because it never calls a NumPy ufunc.  Only custom callables that call NumPy directly need to be updated.
+> The default (`scaling_func=None`) picks the coordinate by itself and is always safe.  Only custom callables that call NumPy directly need to be updated.
+
+## How the interpolation works
+
+Ionization fractions and emission spectra come from two tables of `Cloudy` models. Each is a grid in four quantities:
+
+| Quantity | Ionization table | Emission table | Interpolated in |
+|---|---|---|---|
+| Hydrogen density ($\rm cm^{-3}$) | $10^{-6}$ to 1, 128 points | $10^{-6}$ to 1, 25 points | $\log_{10}$ |
+| Temperature (K) | $6.3\times10^3$ to $3.2\times10^7$, 64 points | $6.3\times10^3$ to $10^8$, 25 points | $\log_{10}$ |
+| Metallicity (solar) | 0.01 to 2, 16 points | 0.1 to 10, 15 points | $\log_{10}$ |
+| Redshift | 0 to 1.2, 8 points | 0 to 2, 5 points | linear, only if not tabulated |
+
+**Method.** The interpolation is multilinear: linear along each quantity between the two neighbouring grid values, independently of the others. With $x_q$ between 0 and 1 the position of the request between its neighbours in quantity $q$, a table entry at a corner of the surrounding cell has the weight
+
+$$w = \prod_{q} \begin{cases} x_q & \text{upper neighbour} \\ 1-x_q & \text{lower neighbour} \end{cases}$$
+
+**Logarithmic or linear.** A quantity is interpolated in $\log_{10}$ if its tabulated values are positive and span more than 1 dex, and linearly otherwise. Density, temperature and metallicity all qualify, and their grids are evenly spaced in log. Redshift starts at 0, so it is linear. The optional `scaling_func` argument of `interpolate_spectrum` replaces this choice for the first three.
+
+**Redshift.** A redshift within 0.01 of a tabulated value (`REDSHIFT_MATCH_TOL` in `astro_plasma/core/datasift.py`) is not interpolated: only the table entries at that redshift are used. `redshift=0` therefore means the UV background at $z=0$. Other redshifts are interpolated between the two neighbours. The tabulated values are in `Ionization.red_data` and `EmissionSpectrum.red_data`.
+
+**Interpolated values.** Ionization fractions are interpolated as $\log_{10}$ of the fraction. Emission spectra are interpolated as the emissivity itself.
+
+**Outside the table**, the value at the nearest edge is used, without a warning.
+
+**Number densities.** The abundance of metals scales with metallicity, $n_{\rm ion} = f_{\rm ion}\,A_{\rm el}\,(Z/Z_\odot)\,n_{\rm H}$. Hydrogen and helium only change through their mass fractions, by about 1%.
+
+> **Results differ from version 1.0.1 and earlier.** Those versions
+> - weighted the 16 surrounding entries by inverse distance in unscaled units, where temperature outweighs everything else. Neighbouring densities, metallicities and redshifts were in effect averaged equally, so `redshift=0` mixed in the next tabulated redshift;
+> - read the table one density step too low (0.05 dex for ionization, 0.25 dex for emission);
+> - scaled `HI`, `HII` and helium ions with metallicity when requested as a single `element`;
+> - counted each metal ion as many times as its charge in `part_type="ion"`.
+>
+> `PIE` results change most, since they depend on density and redshift.
 
 ## Note to contributors
 
