@@ -1,6 +1,6 @@
-![image](https://user-images.githubusercontent.com/39578361/210923881-79133580-b2b7-4e4c-8e0d-dc0b4dd4a691.png)
+![image](https://raw.githubusercontent.com/dutta-alankar/AstroPlasma/main/misc/assets/logo.png)
 
-<img src="https://user-images.githubusercontent.com/39578361/231562510-64469727-9527-4955-b0ce-17a6699ce762.gif"  width="25%" height="20%">
+<img src="https://raw.githubusercontent.com/dutta-alankar/AstroPlasma/main/misc/assets/animation.gif"  width="25%" height="20%">
 
 > A *Cloudy* database with functions to quickly interpolate the physical state of astrophysical plasma without detailed plasma modeling
 
@@ -30,9 +30,11 @@ Running Cloudy models on the fly, especially when there are a lot of models to r
 ![GitHub](https://img.shields.io/github/license/dutta-alankar/AstroPlasma)
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://user-images.githubusercontent.com/39578361/230400627-bf897098-c182-4de4-ae79-add645215ad4.png">
-  <img alt="" src="https://user-images.githubusercontent.com/39578361/230400616-3b6d7f1a-6520-4a39-b695-c9d99bf214a8.png">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/dutta-alankar/AstroPlasma/main/misc/assets/oxygen_fractions_dark.png">
+  <img alt="Ionization fractions of OV to OVIII against temperature, from Cloudy and AstroPlasma" src="https://raw.githubusercontent.com/dutta-alankar/AstroPlasma/main/misc/assets/oxygen_fractions_light.png">
 </picture>
+
+Oxygen ionization fractions in collisional equilibrium. `AstroPlasma` agrees with the table printed by `Cloudy` within 0.04 dex for all ions with a fraction above 1%.
 
 ## Install
 This is just a one-time process. `AstroPlasma` has been tested with `Python 3.11`
@@ -180,6 +182,9 @@ fOVI = fIon(nH = nH,
 fOVI = pow(10, fOVI)
 print(f"f_OVI = {fOVI:.3e}")
 ```
+```
+f_OVI = 8.880e-02
+```
 
 **Note**:
 - The ionization fraction returned by `AstroPlasma` is on the **log10** scale.
@@ -217,6 +222,9 @@ ne = num_dens(nH = nH,
               part_type = "electron",
               )
 print(f"Free electron density = {ne:.3e} cm^-3")
+```
+```
+Free electron density = 1.411e-04 cm^-3
 ```
 
 In order to get
@@ -264,6 +272,12 @@ print(f"Total ion density = {ni:.3e} cm^-3")
 print(f"Total neutral particle density = {nn:.3e} cm^-3")
 print(f"Total HI particle density = {nHI:.3e} cm^-3")
 ```
+```
+Total particle density = 2.714e-04 cm^-3
+Total ion density = 1.304e-04 cm^-3
+Total neutral particle density = 1.085e-10 cm^-3
+Total HI particle density = 1.083e-10 cm^-3
+```
 
 Although it is straightforward to obtain mean particle mass, we provide functions to do so for the convenience of the user. We use the following relation for calculating these quantities.
 
@@ -297,6 +311,11 @@ mu_i = mean_mass(nH = nH,
 print(f"Mean particle mass = {mu:.2f} mp")
 print(f"Mean free electron mass = {mu_e:.2f} mp")
 print(f"Mean ion mass = {mu_i:.2f} mp")
+```
+```
+Mean particle mass = 0.62 mp
+Mean free electron mass = 1.19 mp
+Mean ion mass = 1.29 mp
 ```
 
 ### Emission spectrum
@@ -336,8 +355,8 @@ plt.xlim(xmin = 1.0e-10, xmax=3.2)
 plt.show()
 ```
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://user-images.githubusercontent.com/39578361/230588683-814f6f71-c74c-4ea1-8c9d-fac36e4cf449.png">
-  <img alt="" src="https://user-images.githubusercontent.com/39578361/230584140-22f3b235-e117-4247-8483-afd6e2280d0c.png">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/dutta-alankar/AstroPlasma/main/misc/assets/example_spectrum_dark.png">
+  <img alt="Emission spectrum of the example plasma" src="https://raw.githubusercontent.com/dutta-alankar/AstroPlasma/main/misc/assets/example_spectrum_light.png">
 </picture>
 
 > **Note**: `AstroPlasma` assumes by default that the data is located at `<module_location>/data/<ionization/emission>`.
@@ -474,7 +493,7 @@ $$w = \prod_{q} \begin{cases} x_q & \text{upper neighbour} \\ 1-x_q & \text{lowe
 
 > **Results differ from version 1.0.1 and earlier.** Those versions
 > - weighted the 16 surrounding entries by inverse distance in unscaled units, where temperature outweighs everything else. Neighbouring densities, metallicities and redshifts were in effect averaged equally, so `redshift=0` mixed in the next tabulated redshift;
-> - read the table one density step too low (0.05 dex for ionization, 0.25 dex for emission). In the lowest density step this returned the values for $n_{\rm H} = 1\ \rm cm^{-3}$, about $10^{12}$ times too large for emission below $1.8\times10^{-6}\ \rm cm^{-3}$ ([#39](https://github.com/dutta-alankar/AstroPlasma/issues/39));
+> - read the table one density step too low (0.05 dex for ionization, 0.25 dex for emission). Emission was about 3 times too faint as a result. In the lowest density step this returned the values for $n_{\rm H} = 1\ \rm cm^{-3}$, about $10^{12}$ times too large for emission below $1.8\times10^{-6}\ \rm cm^{-3}$ ([#39](https://github.com/dutta-alankar/AstroPlasma/issues/39));
 > - averaged emissivities without dividing by $n_{\rm H}^2$;
 > - scaled `HI`, `HII` and helium ions with metallicity when requested as a single `element`;
 > - counted each metal ion as many times as its charge in `part_type="ion"`.
@@ -482,6 +501,8 @@ $$w = \prod_{q} \begin{cases} x_q & \text{upper neighbour} \\ 1-x_q & \text{lowe
 > `PIE` results change most, since they depend on density and redshift.
 
 ## Note to contributors
+
+The figures on this page are made by `example-scripts/readme_figures.py`. Rerun it when the interpolation or the database changes.
 
 If you wish to contribute, fork this repo and open pull requests to the `dev` branch of this repo. Once everything gets tested and is found working, the new code will be merged with the `main` branch.
 
