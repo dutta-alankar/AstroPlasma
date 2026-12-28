@@ -131,7 +131,7 @@ class Ionization(DataSift):
             mode,
             f"output/fracIon/{mode}",
             (ion_count,),
-            lambda x: x,
+            None,
             (None, None),
             columns,
         )
@@ -197,6 +197,12 @@ class Ionization(DataSift):
             The value is in log10.
 
         """
+
+        # Coerce array inputs to the correct backend type (CuPy when RUN_ON_GPU=1);
+        # plain NumPy arrays would otherwise be mistaken for scalars.
+        nH, temperature, metallicity, redshift = (
+            np.asarray(value) if hasattr(value, "__len__") or hasattr(value, "shape") else value for value in (nH, temperature, metallicity, redshift)
+        )
 
         _is_multiple = self._determine_multiple(nH, temperature, metallicity, redshift, mode)
 
@@ -301,7 +307,7 @@ class Ionization(DataSift):
         # element = 1: H, 2: He, 3: Li, ... 30: Zn
         # ion = 1 : neutral, 2: +, 3: ++ .... (element+1): (++++... element times)
 
-        # Coerce array inputs to the correct backend type (CuPy when RUN_ON_CUDA=1).
+        # Coerce array inputs to the correct backend type (CuPy when RUN_ON_GPU=1).
         # Plain NumPy arrays can arrive from MPI broadcast on non-root ranks; without
         # this conversion isinstance(x, cp.ndarray) returns False (breaking the
         # scalar-vs-array detection logic) and downstream ufuncs/interpolation can fail
@@ -393,7 +399,7 @@ class Ionization(DataSift):
                     elif element + 1 == 2:  # He
                         nion += (Yp(metallicity) / Y_solar) * nH * abn[element] * _ion_fraction
                     else:
-                        nion += ion * (Zp(metallicity) / Z_solar) * nH * abn[element] * _ion_fraction
+                        nion += (Zp(metallicity) / Z_solar) * nH * abn[element] * _ion_fraction
                     ion_count += 1
             return nion
 
@@ -405,7 +411,14 @@ class Ionization(DataSift):
             _element, _ion = parse_atomic_ion_no(element, ion)
             fIon = np.power(10.0, self.interpolate_ion_frac(nH, temperature, metallicity, redshift, _element, _ion, mode))
             abundance = abn[_element - 1]
-            nIon = abundance * (Zp(metallicity) / Z_solar) * fIon * nH
+            # Only metals scale with metallicity; H and He as in the sums above
+            if _element == 1:
+                scaling = Xp(metallicity) / X_solar
+            elif _element == 2:
+                scaling = Yp(metallicity) / Y_solar
+            else:
+                scaling = Zp(metallicity) / Z_solar
+            nIon = abundance * scaling * fIon * nH
             return nIon
 
     def interpolate_mu(

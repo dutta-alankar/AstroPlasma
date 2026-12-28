@@ -73,7 +73,7 @@ class EmissionSpectrum(DataSift):
         metallicity: Union[int, float] = 0.5,
         redshift: Union[int, float] = 0.2,
         mode: str = "PIE",
-        scaling_func: Callable = lambda x: x,
+        scaling_func: Optional[Callable] = None,
     ) -> np.ndarray:
         """
         Interpolate emission spectrum from pre-computed Cloudy table.
@@ -98,9 +98,10 @@ class EmissionSpectrum(DataSift):
             either CIE (collisional) or PIE (photo).
             The default is 'PIE'.
         scaling_func : callable function, optional
-            function space in which intrepolation is
-            carried out.
-            The default is linear. log10 is another popular choice.
+            coordinate in which density, temperature and
+            metallicity are interpolated.
+            The default (None) is log10 where the table
+            spans more than 1 dex, and linear otherwise.
 
         Returns
         -------
@@ -116,7 +117,7 @@ class EmissionSpectrum(DataSift):
         self.spectrum = np.zeros((self._energy.shape[0], 2))
         self.spectrum[:, 0] = np.asarray(self._energy)  # promote to current device
 
-        # Coerce array inputs to the correct backend type (CuPy when RUN_ON_CUDA=1).
+        # Coerce array inputs to the correct backend type (CuPy when RUN_ON_GPU=1).
         # Plain NumPy arrays arriving from MPI broadcast would cause isinstance
         # checks in _process_arguments_flags to misidentify them as scalars.
         if hasattr(nH, "__len__") or hasattr(nH, "shape"):
@@ -141,12 +142,12 @@ class EmissionSpectrum(DataSift):
                 (self.spectrum.shape[0],),
                 scaling_func,
                 (None, None),  # threshold cuts
+                density_power=2,  # two-body emission
             )
             spectrum = spectrum.flatten().reshape((*self._input_shape, spectrum.shape[-1]))
             self.spectrum = np.zeros((*spectrum.shape, 2), dtype=np.float64)
-            for i in range(spectrum.shape[0]):
-                self.spectrum[i, :, 0] = self._energy
-            self.spectrum[:, :, 1] = spectrum
+            self.spectrum[..., 0] = np.asarray(self._energy)
+            self.spectrum[..., 1] = spectrum
         else:
             self.spectrum[:, 1], _ = super()._interpolate(
                 nH,
@@ -158,5 +159,6 @@ class EmissionSpectrum(DataSift):
                 (self.spectrum.shape[0],),
                 scaling_func,
                 (None, None),  # threshold cuts
+                density_power=2,  # two-body emission
             )
         return self.spectrum

@@ -60,7 +60,7 @@ CFLAGS="-I\${PY_INCLUDE}" \
 "\${UV_BIN}" pip install --python "${REPO_ROOT}/.venv/bin/python" \
   --force-reinstall --no-cache-dir --no-binary=mpi4py mpi4py
 
-export RUN_ON_CUDA=1
+export RUN_ON_GPU=1
 python -m pytest tests/test_cuda.py -v
 EOF
 

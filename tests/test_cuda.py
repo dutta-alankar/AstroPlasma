@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Tests for RUN_ON_CUDA=1 GPU-accelerated mode.
+Tests for RUN_ON_GPU=1 GPU-accelerated mode.
 
 These tests are automatically skipped when no CUDA-capable device is present
 or when CuPy is not installed.  On a machine with a supported GPU they verify
@@ -47,7 +47,7 @@ def _use_cuda_backend(monkeypatch):
     bound names, so the interpolation code keeps using NumPy.
 
     This helper:
-    1. Sets ``RUN_ON_CUDA=True`` in the environment and in ``utils``.
+    1. Sets ``RUN_ON_GPU=True`` in the environment and in ``utils``.
     2. Calls ``monkeypatch.setattr`` on every module-level ``np`` *before*
        reloading so that pytest's teardown writes the original (NumPy-backed)
        values back automatically after the test.
@@ -65,8 +65,8 @@ def _use_cuda_backend(monkeypatch):
     import astro_plasma.core.spectrum as spectrum_mod
 
     # Step 1: flip the runtime flag (monkeypatch restores env + attr after test)
-    monkeypatch.setenv("RUN_ON_CUDA", "1")
-    monkeypatch.setattr(utils_mod, "RUN_ON_CUDA", True)
+    monkeypatch.setenv("RUN_ON_GPU", "1")
+    monkeypatch.setattr(utils_mod, "RUN_ON_GPU", True)
 
     # Step 2: register restorers *before* reloading.
     # monkeypatch.setattr saves the current value as the "old" value it will
@@ -97,7 +97,7 @@ def _use_cuda_backend(monkeypatch):
 
 @cuda_available
 def test_compat_selects_cupy(monkeypatch):
-    """When RUN_ON_CUDA=1 and a device is present, compat.np must be cupy."""
+    """When RUN_ON_GPU=1 and a device is present, compat.np must be cupy."""
     _use_cuda_backend(monkeypatch)
     import astro_plasma.core.compat as compat_mod
 
@@ -127,8 +127,31 @@ def test_ion_frac_cuda_matches_numpy(monkeypatch):
     assert isinstance(fOVI, cp.ndarray), "Expected a cupy.ndarray result"
 
     fOVI_numpy = float(cp.asnumpy(cp.power(10.0, fOVI)))
-    fOVI_expected = 8.895256915490418e-02
+    fOVI_expected = 0.08880269642054947
     assert np.isclose(fOVI_numpy, fOVI_expected), f"CuPy result {fOVI_numpy:.6e} differs from expected {fOVI_expected:.6e}"
+
+
+@cuda_available
+def test_numpy_vectors_match_scalar_calls(monkeypatch):
+    """NumPy vectors, redshift included, are converted to CuPy and not mistaken for scalars."""
+    import cupy as cp
+
+    fIon = _use_cuda_backend(monkeypatch).Ionization.interpolate_ion_frac
+    nH = np.array([1.2e-04, 2.0e-04, 1.2e-04, 2.0e-04])
+    temperature = np.array([4.2e05, 3.0e05, 4.2e05, 3.0e05])
+    metallicity = np.array([0.99, 0.6, 0.6, 0.99])
+    # The first two match a tabulated redshift, the others lie between two of them
+    redshift = np.array([0.0, 0.001, 0.05, 0.1])
+
+    together = fIon(nH=nH, temperature=temperature, metallicity=metallicity, redshift=redshift, element="OVI", mode="PIE")
+    assert isinstance(together, cp.ndarray), "Expected a cupy.ndarray result"
+    assert together.shape == nH.shape
+
+    single = [
+        float(fIon(nH=n, temperature=T, metallicity=Z, redshift=z, element="OVI", mode="PIE"))
+        for n, T, Z, z in zip(nH.tolist(), temperature.tolist(), metallicity.tolist(), redshift.tolist())
+    ]
+    assert np.allclose(cp.asnumpy(together), single, rtol=1e-10, atol=0.0)
 
 
 @cuda_available
@@ -149,8 +172,8 @@ def test_num_dens_cuda_matches_numpy(monkeypatch):
     )
 
     ne_numpy = float(cp.asnumpy(cp.asarray(ne)))
-    ne_expected = 1.4109277149716788e-04
-    assert np.isclose(ne_numpy, ne_expected), f"CuPy result {ne_numpy:.6e} differs from expected {ne_expected:.6e}"
+    ne_expected = 0.00014109273635504364
+    assert np.isclose(ne_numpy, ne_expected, atol=0.0), f"CuPy result {ne_numpy:.6e} differs from expected {ne_expected:.6e}"
 
 
 @cuda_available
@@ -172,19 +195,35 @@ def test_spectrum_cuda_matches_numpy(monkeypatch):
     spectrum_numpy = cp.asnumpy(cp.asarray(spectrum))
     # Resolve relative to the test file so the test passes regardless of cwd
     spectrum_expected = np.loadtxt(Path(__file__).parent / "sample_spectrum.txt")
-    assert np.sum(np.abs(spectrum_numpy - spectrum_expected)) < 1.0e-06, "CuPy spectrum deviates from expected reference spectrum"
+    assert np.allclose(spectrum_numpy, spectrum_expected, rtol=1.0e-06, atol=0.0), "CuPy spectrum deviates from expected reference spectrum"
+
+
+@cuda_available
+def test_spectra_of_numpy_vectors_match_scalar_calls(monkeypatch):
+    """Spectra of several cells at once match those of the single cells."""
+    import cupy as cp
+
+    gen_spectrum = _use_cuda_backend(monkeypatch).EmissionSpectrum.interpolate_spectrum
+    nH, temperature = np.array([1.2e-04, 2.0e-04]), np.array([4.2e05, 3.0e05])
+    kwargs = dict(metallicity=0.99, redshift=0.001, mode="CIE")
+
+    together = gen_spectrum(nH=nH, temperature=temperature, **kwargs)
+    assert isinstance(together, cp.ndarray), "Expected a cupy.ndarray result"
+    for i in range(nH.size):
+        single = gen_spectrum(nH=float(nH[i]), temperature=float(temperature[i]), **kwargs)
+        assert np.allclose(cp.asnumpy(together[i]), cp.asnumpy(single), rtol=1e-10, atol=0.0)
 
 
 def test_compat_falls_back_to_numpy_without_cuda(monkeypatch):
-    """When RUN_ON_CUDA=1 but no device/cupy is available, compat uses numpy."""
+    """When RUN_ON_GPU=1 but no device/cupy is available, compat uses numpy."""
     import warnings
     import sys
 
-    monkeypatch.setenv("RUN_ON_CUDA", "1")
+    monkeypatch.setenv("RUN_ON_GPU", "1")
     import astro_plasma.core.utils as utils_mod
     import astro_plasma.core.compat as compat_mod
 
-    monkeypatch.setattr(utils_mod, "RUN_ON_CUDA", True)
+    monkeypatch.setattr(utils_mod, "RUN_ON_GPU", True)
 
     # Simulate cupy being absent by hiding it from imports
     original_cupy = sys.modules.pop("cupy", None)
@@ -203,4 +242,4 @@ def test_compat_falls_back_to_numpy_without_cuda(monkeypatch):
     if module_name == "numpy":
         # A warning should have been emitted
         warning_messages = [str(w.message) for w in caught]
-        assert any("RUN_ON_CUDA" in m for m in warning_messages), "Expected a RuntimeWarning about RUN_ON_CUDA fallback"
+        assert any("RUN_ON_GPU" in m for m in warning_messages), "Expected a RuntimeWarning about RUN_ON_GPU fallback"

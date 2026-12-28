@@ -13,6 +13,9 @@ on:
         default: dutta-alankar
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+    # A change to the pre-commit configuration alone cannot affect the tests;
+    # pre-commit.ci still checks it.
+    paths-ignore: [.pre-commit-config.yaml]
 
 jobs:
   approval-gate:

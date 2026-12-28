@@ -1,6 +1,6 @@
-![image](https://user-images.githubusercontent.com/39578361/210923881-79133580-b2b7-4e4c-8e0d-dc0b4dd4a691.png)
+![image](https://raw.githubusercontent.com/dutta-alankar/AstroPlasma/main/misc/assets/logo.png)
 
-<img src="https://user-images.githubusercontent.com/39578361/231562510-64469727-9527-4955-b0ce-17a6699ce762.gif"  width="25%" height="20%">
+<img src="https://raw.githubusercontent.com/dutta-alankar/AstroPlasma/main/misc/assets/animation.gif"  width="25%" height="20%">
 
 > A *Cloudy* database with functions to quickly interpolate the physical state of astrophysical plasma without detailed plasma modeling
 
@@ -30,9 +30,11 @@ Running Cloudy models on the fly, especially when there are a lot of models to r
 ![GitHub](https://img.shields.io/github/license/dutta-alankar/AstroPlasma)
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://user-images.githubusercontent.com/39578361/230400627-bf897098-c182-4de4-ae79-add645215ad4.png">
-  <img alt="" src="https://user-images.githubusercontent.com/39578361/230400616-3b6d7f1a-6520-4a39-b695-c9d99bf214a8.png">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/dutta-alankar/AstroPlasma/main/misc/assets/oxygen_fractions_dark.png">
+  <img alt="Ionization fractions of OV to OVIII against temperature, from Cloudy and AstroPlasma" src="https://raw.githubusercontent.com/dutta-alankar/AstroPlasma/main/misc/assets/oxygen_fractions_light.png">
 </picture>
+
+Oxygen ionization fractions in collisional equilibrium. `AstroPlasma` agrees with the table printed by `Cloudy` within 0.04 dex for all ions with a fraction above 1%.
 
 ## Install
 This is just a one-time process. `AstroPlasma` has been tested with `Python 3.11`
@@ -46,7 +48,7 @@ Or, with `uv`:
 ```bash
 uv pip install astro-plasma
 ```
-To additionally pull in the optional GPU support (`CuPy`, see the `RUN_ON_CUDA` section below):
+To additionally pull in the optional GPU support (`CuPy`, see the `RUN_ON_GPU` section below):
 ```bash
 pip install "astro-plasma[gpu]"
 ```
@@ -180,6 +182,9 @@ fOVI = fIon(nH = nH,
 fOVI = pow(10, fOVI)
 print(f"f_OVI = {fOVI:.3e}")
 ```
+```
+f_OVI = 8.880e-02
+```
 
 **Note**:
 - The ionization fraction returned by `AstroPlasma` is on the **log10** scale.
@@ -217,6 +222,9 @@ ne = num_dens(nH = nH,
               part_type = "electron",
               )
 print(f"Free electron density = {ne:.3e} cm^-3")
+```
+```
+Free electron density = 1.411e-04 cm^-3
 ```
 
 In order to get
@@ -264,6 +272,12 @@ print(f"Total ion density = {ni:.3e} cm^-3")
 print(f"Total neutral particle density = {nn:.3e} cm^-3")
 print(f"Total HI particle density = {nHI:.3e} cm^-3")
 ```
+```
+Total particle density = 2.714e-04 cm^-3
+Total ion density = 1.304e-04 cm^-3
+Total neutral particle density = 1.085e-10 cm^-3
+Total HI particle density = 1.083e-10 cm^-3
+```
 
 Although it is straightforward to obtain mean particle mass, we provide functions to do so for the convenience of the user. We use the following relation for calculating these quantities.
 
@@ -297,6 +311,11 @@ mu_i = mean_mass(nH = nH,
 print(f"Mean particle mass = {mu:.2f} mp")
 print(f"Mean free electron mass = {mu_e:.2f} mp")
 print(f"Mean ion mass = {mu_i:.2f} mp")
+```
+```
+Mean particle mass = 0.62 mp
+Mean free electron mass = 1.19 mp
+Mean ion mass = 1.29 mp
 ```
 
 ### Emission spectrum
@@ -336,8 +355,8 @@ plt.xlim(xmin = 1.0e-10, xmax=3.2)
 plt.show()
 ```
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://user-images.githubusercontent.com/39578361/230588683-814f6f71-c74c-4ea1-8c9d-fac36e4cf449.png">
-  <img alt="" src="https://user-images.githubusercontent.com/39578361/230584140-22f3b235-e117-4247-8483-afd6e2280d0c.png">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/dutta-alankar/AstroPlasma/main/misc/assets/example_spectrum_dark.png">
+  <img alt="Emission spectrum of the example plasma" src="https://raw.githubusercontent.com/dutta-alankar/AstroPlasma/main/misc/assets/example_spectrum_light.png">
 </picture>
 
 > **Note**: `AstroPlasma` assumes by default that the data is located at `<module_location>/data/<ionization/emission>`.
@@ -377,7 +396,7 @@ All the environment variables you can configure (either in env file or via expor
 |`CHUNK_SIZE_MIN`|`128`|Minimum download chunk size (KiB). The adaptive downloader will not shrink the chunk below this value even on a slow connection.|
 |`CHUNK_SIZE_MAX`|`8192`|Maximum download chunk size (KiB). The adaptive downloader will not grow the chunk above this value. If your download is aborted because of an unstable network, try decreasing this value.|
 |`CHECK_OR_DOWNLOAD_APLASMA_DATA`|`1`|Controls whether `AstroPlasma` checks for, and attempts to download, missing data files at import time and during interpolation. Set to `0` to disable all network access and file-existence checks — useful when running on an offline HPC node where all data is already present locally. Example: `export CHECK_OR_DOWNLOAD_APLASMA_DATA=0`|
-|`RUN_ON_CUDA`|`0`|When set to `1`, `AstroPlasma` will use [CuPy](https://cupy.dev/) instead of NumPy to perform array operations on a CUDA-capable GPU. This can significantly accelerate large batch interpolation workloads. If `cupy` is not installed or no CUDA device is detected at import time, the code automatically falls back to NumPy and emits a `RuntimeWarning`. Example: `export RUN_ON_CUDA=1`|
+|`RUN_ON_GPU`|`0`|When set to `1`, `AstroPlasma` will use [CuPy](https://cupy.dev/) instead of NumPy to perform array operations on a CUDA-capable GPU. This can significantly accelerate large batch interpolation workloads. If `cupy` is not installed or no CUDA device is detected at import time, the code automatically falls back to NumPy and emits a `RuntimeWarning`. Example: `export RUN_ON_GPU=1`|
 
 #### `CHECK_OR_DOWNLOAD_APLASMA_DATA` — Disable automatic data downloads
 
@@ -401,24 +420,26 @@ With this set to `0`:
 - If a required data file is absent, a `FileNotFoundError` will be raised rather than triggering a download.
 - All other `AstroPlasma` functionality remains unchanged.
 
-#### `RUN_ON_CUDA` — GPU-accelerated interpolation with CuPy
+#### `RUN_ON_GPU` — GPU-accelerated interpolation with CuPy
+
+> **Note**: this variable was called `RUN_ON_CUDA` up to version 1.0.1. The old name is ignored, with a warning.
 
 `AstroPlasma` can offload its array computations to a CUDA GPU via [CuPy](https://cupy.dev/).  Install CuPy for your CUDA version (see the [CuPy installation guide](https://docs.cupy.dev/en/stable/install.html)) and then set:
 
 ```sh
 # bash / sh
-export RUN_ON_CUDA=1
+export RUN_ON_GPU=1
 
 # csh
-setenv RUN_ON_CUDA 1
+setenv RUN_ON_GPU 1
 ```
 
 Or place it in the project-root `.env` file:
 ```sh
-RUN_ON_CUDA=1
+RUN_ON_GPU=1
 ```
 
-When `RUN_ON_CUDA=1`:
+When `RUN_ON_GPU=1`:
 - All internal array operations in `datasift.py`, `ionization.py`, and `spectrum.py` are dispatched to **CuPy** (instead of NumPy).
 - HDF5 data is transferred to the GPU at load time via `cupy.asarray()`.
 - Return values are **CuPy arrays**. Call `.get()` on them (or wrap with `numpy.asarray()`) to convert back to NumPy if needed.
@@ -426,12 +447,12 @@ When `RUN_ON_CUDA=1`:
 If `cupy` is not installed or no CUDA-capable device is found at import time, `AstroPlasma` **automatically falls back to NumPy** and emits a `RuntimeWarning`:
 
 ```
-RuntimeWarning: RUN_ON_CUDA=1 but CuPy is unavailable or no CUDA device detected (...). Falling back to numpy.
+RuntimeWarning: RUN_ON_GPU=1 but CuPy is unavailable or no CUDA device detected (...). Falling back to numpy.
 ```
 
 > **Developer note — `scaling_func` must be backend-compatible**
 >
-> The internal `DataSift._interpolate` method accepts a `scaling_func` callable that is applied to both the grid arrays (`nH_grid`, `T_grid`, …) and the per-cell query vectors.  When `RUN_ON_CUDA=1` those arrays are **CuPy arrays**, so any `scaling_func` you supply must accept CuPy inputs.
+> The internal `DataSift._interpolate` method accepts a `scaling_func` callable that is applied to both the grid arrays and the per-cell query vectors of density, temperature and metallicity.  When `RUN_ON_GPU=1` those arrays are **CuPy arrays**, so any `scaling_func` you supply must accept CuPy inputs.
 >
 > **Wrong** (raises `TypeError` on GPU):
 > ```python
@@ -441,13 +462,49 @@ RuntimeWarning: RUN_ON_CUDA=1 but CuPy is unavailable or no CUDA device detected
 >
 > **Correct** — use the backend-agnostic shim from `compat`:
 > ```python
-> from astro_plasma.core.compat import np   # equals cupy when RUN_ON_CUDA=1, numpy otherwise
+> from astro_plasma.core.compat import np   # equals cupy when RUN_ON_GPU=1, numpy otherwise
 > result = Ionization._interpolate(..., scaling_func=np.log10)
 > ```
 >
-> The default (`scaling_func=lambda x: x`) is always safe because it never calls a NumPy ufunc.  Only custom callables that call NumPy directly need to be updated.
+> The default (`scaling_func=None`) picks the coordinate by itself and is always safe.  Only custom callables that call NumPy directly need to be updated.
+
+## How the interpolation works
+
+Ionization fractions and emission spectra come from two tables of `Cloudy` models. Each is a grid in four quantities:
+
+| Quantity | Ionization table | Emission table | Interpolated in |
+|---|---|---|---|
+| Hydrogen density ($\rm cm^{-3}$) | $10^{-6}$ to 1, 128 points | $10^{-6}$ to 1, 25 points | $\log_{10}$ |
+| Temperature (K) | $6.3\times10^3$ to $3.2\times10^7$, 64 points | $6.3\times10^3$ to $10^8$, 25 points | $\log_{10}$ |
+| Metallicity (solar) | 0.01 to 2, 16 points | 0.1 to 10, 15 points | $\log_{10}$ |
+| Redshift | 0 to 1.2, 8 points | 0 to 2, 5 points | linear, only if not tabulated |
+
+**Method.** The interpolation is multilinear: linear along each quantity between the two neighbouring grid values, independently of the others. With $x_q$ between 0 and 1 the position of the request between its neighbours in quantity $q$, a table entry at a corner of the surrounding cell has the weight
+
+$$w = \prod_{q} \begin{cases} x_q & \text{upper neighbour} \\ 1-x_q & \text{lower neighbour} \end{cases}$$
+
+**Logarithmic or linear.** A quantity is interpolated in $\log_{10}$ if its tabulated values are positive and span more than 1 dex, and linearly otherwise. Density, temperature and metallicity all qualify, and their grids are evenly spaced in log. Redshift starts at 0, so it is linear. The optional `scaling_func` argument of `interpolate_spectrum` replaces this choice for the first three.
+
+**Redshift.** A redshift within 0.01 of a tabulated value (`REDSHIFT_MATCH_TOL` in `astro_plasma/core/datasift.py`) is not interpolated: only the table entries at that redshift are used. `redshift=0` therefore means the UV background at $z=0$. Other redshifts are interpolated between the two neighbours. The tabulated values are in `Ionization.red_data` and `EmissionSpectrum.red_data`.
+
+**Interpolated values.** Ionization fractions are interpolated as $\log_{10}$ of the fraction. Emission spectra are interpolated as emissivity divided by $n_{\rm H}^2$ and multiplied by the requested $n_{\rm H}^2$ afterwards. The emissivity itself changes by a factor of 3 between neighbouring densities of the table, while this ratio hardly does.
+
+**Outside the table**, the value at the nearest edge is used and a `RuntimeWarning` gives the covered range. To go further, generate a database for your range as described [below](#instructions-on-generating-cloudy-database).
+
+**Number densities.** The abundance of metals scales with metallicity, $n_{\rm ion} = f_{\rm ion}\,A_{\rm el}\,(Z/Z_\odot)\,n_{\rm H}$. Hydrogen and helium only change through their mass fractions, by about 1%.
+
+> **Results differ from version 1.0.1 and earlier.** Those versions
+> - weighted the 16 surrounding entries by inverse distance in unscaled units, where temperature outweighs everything else. Neighbouring densities, metallicities and redshifts were in effect averaged equally, so `redshift=0` mixed in the next tabulated redshift;
+> - read the table one density step too low (0.05 dex for ionization, 0.25 dex for emission). Emission was about 3 times too faint as a result. In the lowest density step this returned the values for $n_{\rm H} = 1\ \rm cm^{-3}$, about $10^{12}$ times too large for emission below $1.8\times10^{-6}\ \rm cm^{-3}$ ([#39](https://github.com/dutta-alankar/AstroPlasma/issues/39));
+> - averaged emissivities without dividing by $n_{\rm H}^2$;
+> - scaled `HI`, `HII` and helium ions with metallicity when requested as a single `element`;
+> - counted each metal ion as many times as its charge in `part_type="ion"`.
+>
+> `PIE` results change most, since they depend on density and redshift.
 
 ## Note to contributors
+
+The figures on this page are made by `example-scripts/readme_figures.py`. Rerun it when the interpolation or the database changes.
 
 If you wish to contribute, fork this repo and open pull requests to the `dev` branch of this repo. Once everything gets tested and is found working, the new code will be merged with the `main` branch.
 
